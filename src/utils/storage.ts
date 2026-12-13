@@ -1,0 +1,168 @@
+import { Movement, UserAccount, UsersDB } from '../types';
+
+export const APP_CFG = {
+  minStake: 100,
+  maxStake: 1000000,
+  houseFeePct: 5,
+  dailyLimit: 100000,
+  depositMin: 500,
+  depositMax: 500000,
+  withdrawMin: 2000,
+  turnMs: 30000,
+  maxStrikes: 3,
+  botDelay: 620,
+  payDelay: 2200,
+  kycDelay: 1800,
+};
+
+const DB_KEY = 'ludoNavidad.demo.v2';
+const SESSION_KEY = 'ludoNavidad.session.v2';
+
+export function formatMoney(cents: number): string {
+  return 'S/ ' + (Number(cents || 0) / 100).toFixed(2);
+}
+
+export function formatDateShort(ms: number): string {
+  return new Date(ms).toLocaleString('es-PE', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function dayStartMs(): number {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+export async function sha256(plain: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function generatePlayerId(seed: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = 100000 + (Math.abs(hash) % 900000);
+  return `LC-${num}`;
+}
+
+export function hydrateUserAccount(u: Partial<UserAccount>, username = ''): UserAccount {
+  return {
+    playerId: u.playerId || generatePlayerId(username || u.hash || String(u.created || Math.random())),
+    hash: u.hash || '',
+    balance: Number(u.balance || 0),
+    coins: typeof u.coins === 'number' ? u.coins : 150,
+    kyc: u.kyc || 'none',
+    played: Number(u.played || 0),
+    wins: Number(u.wins || 0),
+    excludedUntil: Number(u.excludedUntil || 0),
+    movs: Array.isArray(u.movs) ? u.movs : [],
+    created: Number(u.created || Date.now()),
+    friends: Array.isArray(u.friends) ? u.friends : [],
+    unlockedBoards: Array.isArray(u.unlockedBoards) && u.unlockedBoards.length > 0 ? u.unlockedBoards : ['navidad'],
+    unlockedPieces: Array.isArray(u.unlockedPieces) && u.unlockedPieces.length > 0 ? u.unlockedPieces : ['clasica'],
+    unlockedDice: Array.isArray(u.unlockedDice) && u.unlockedDice.length > 0 ? u.unlockedDice : ['marfil'],
+    equippedBoard: u.equippedBoard || 'navidad',
+    equippedPiece: u.equippedPiece || 'clasica',
+    equippedDice: u.equippedDice || 'marfil',
+  };
+}
+
+const COMMUNITY_SEEDS: { username: string; playerId: string; wins: number; played: number }[] = [
+  { username: 'carlos_gold', playerId: 'LC-774210', wins: 12, played: 18 },
+  { username: 'sofia_vip', playerId: 'LC-539104', wins: 9, played: 15 },
+  { username: 'mateo_pro', playerId: 'LC-882315', wins: 7, played: 14 },
+  { username: 'lucia_oro', playerId: 'LC-315902', wins: 5, played: 11 },
+];
+
+function ensureCommunityPlayers(users: Record<string, UserAccount>): void {
+  for (const seed of COMMUNITY_SEEDS) {
+    if (!users[seed.username]) {
+      users[seed.username] = hydrateUserAccount(
+        {
+          playerId: seed.playerId,
+          hash: 'community-seed-account',
+          balance: 2500,
+          coins: 300,
+          wins: seed.wins,
+          played: seed.played,
+          created: Date.now() - 86400000 * 5,
+        },
+        seed.username
+      );
+    }
+  }
+}
+
+export function loadDB(): UsersDB {
+  try {
+    const raw = localStorage.getItem(DB_KEY) || localStorage.getItem('ludoNavidad.demo.v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as UsersDB;
+      if (parsed && typeof parsed.users === 'object') {
+        const hydrated: Record<string, UserAccount> = {};
+        for (const [name, acc] of Object.entries(parsed.users)) {
+          hydrated[name] = hydrateUserAccount(acc, name);
+        }
+        ensureCommunityPlayers(hydrated);
+        return { users: hydrated };
+      }
+    }
+  } catch {
+    // fallback
+  }
+  const initialUsers: Record<string, UserAccount> = {};
+  ensureCommunityPlayers(initialUsers);
+  return { users: initialUsers };
+}
+
+export function saveDB(db: UsersDB): void {
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadSession(): string | null {
+  try {
+    return sessionStorage.getItem(SESSION_KEY) || sessionStorage.getItem('ludoNavidad.session');
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(username: string | null): void {
+  try {
+    if (username) {
+      sessionStorage.setItem(SESSION_KEY, username);
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem('ludoNavidad.session');
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function addMovement(u: UserAccount, mov: Omit<Movement, 'id' | 'date'>): void {
+  u.movs.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    date: Date.now(),
+    ...mov,
+  });
+  u.movs = u.movs.slice(0, 200);
+}
+
+export function getDailyDeposited(u: UserAccount): number {
+  const start = dayStartMs();
+  return u.movs
+    .filter((m) => m.kind === 'recarga' && m.date >= start && m.status !== 'failed')
+    .reduce((sum, m) => sum + (m.amount0 || 0), 0);
+}

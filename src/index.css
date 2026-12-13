@@ -1,0 +1,447 @@
+@import "tailwindcss";
+
+:root {
+  --felt-deep: #041d13;
+  --felt-base: #06301f;
+  --felt-mid: #0f5132;
+  --felt-light: #1a6e44;
+  --crimson: #c8102e;
+  --crimson-dark: #8e0c20;
+  --gold: #ffd166;
+  --gold-dark: #d99b1e;
+  --cream: #f5fff8;
+  --muted: #bfe0cd;
+  --board-bg: #fffdf6;
+  --cell-bg: #f3efdf;
+  --cell-line: #d6cdb0;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  color: var(--cream);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(1200px 620px at 12% -10%, #15714a 0%, transparent 60%),
+    radial-gradient(900px 520px at 100% 0%, #7a0f1f 0%, transparent 55%),
+    linear-gradient(180deg, var(--felt-base), #031910 85%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Festive Garland */
+.garland-lights {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 30;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, #ff4d5e 4px, transparent 5px) 0 3px / 34px 12px repeat-x,
+    radial-gradient(circle, #ffd166 4px, transparent 5px) 17px 8px / 34px 12px repeat-x,
+    radial-gradient(circle, #5ee69a 4px, transparent 5px) 8px 3px / 34px 12px repeat-x;
+  animation: garlandTwinkle 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes garlandTwinkle {
+  from { filter: brightness(0.85); }
+  to { filter: brightness(1.3) drop-shadow(0 0 6px rgba(255, 209, 102, 0.75)); }
+}
+
+/* Snowflakes */
+.snowflake {
+  position: fixed;
+  top: -18px;
+  color: rgba(255, 255, 255, 0.72);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  animation: snowFall linear infinite;
+}
+
+@keyframes snowFall {
+  to {
+    transform: translate3d(var(--dx, 24px), 105vh, 0) rotate(360deg);
+  }
+}
+
+/* 3D Dice Scene */
+.dice-scene {
+  width: 60px;
+  height: 60px;
+  perspective: 380px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dice-tray-shadow {
+  position: absolute;
+  bottom: 1px;
+  width: 44px;
+  height: 10px;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 50%;
+  filter: blur(4px);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.dice-tray-shadow.bouncing {
+  animation: trayShadowBounce 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes trayShadowBounce {
+  0% { transform: scale(1); opacity: 0.45; }
+  35% { transform: scale(0.55); opacity: 0.2; }
+  70% { transform: scale(1.1); opacity: 0.55; }
+  100% { transform: scale(1); opacity: 0.45; }
+}
+
+.dice-cube-wrapper {
+  width: 48px;
+  height: 48px;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1.08);
+}
+
+.dice-cube-wrapper.rolling {
+  animation: diceTumbleHop 0.68s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+@keyframes diceTumbleHop {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  25% { transform: translate3d(-10px, -20px, 22px) scale(1.14); }
+  55% { transform: translate3d(8px, -10px, 12px) scale(1.06); }
+  80% { transform: translate3d(-2px, 2px, 0) scale(0.97); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.dice-cube {
+  width: 48px;
+  height: 48px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.68s cubic-bezier(0.18, 0.89, 0.32, 1.12);
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #ffffff 0%, #f1ead8 100%);
+  border: 1.5px solid #d5cab0;
+  box-shadow: inset 0 0 7px rgba(180, 160, 120, 0.28);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 6px;
+  place-items: center;
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.dice-face.is-illustrated {
+  display: block;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.dice-style-madera_dado .dice-face {
+  background: linear-gradient(145deg, #dfb885 0%, #b57e45 100%);
+  border-color: #7d5022;
+  box-shadow: inset 0 0 8px rgba(70, 38, 10, 0.35);
+}
+.dice-style-madera_dado .dice-pip {
+  background: #fff7e6;
+  box-shadow: inset 0 1px 2px rgba(90, 48, 12, 0.45);
+}
+.dice-style-madera_dado .dice-face-1 .dice-pip {
+  background: #ffe08a;
+}
+
+.dice-style-rubi .dice-face {
+  background: linear-gradient(145deg, #ef2d48 0%, #990c21 100%);
+  border-color: #ff8a98;
+  box-shadow: inset 0 0 9px rgba(255, 210, 215, 0.3);
+}
+.dice-style-rubi .dice-pip,
+.dice-style-rubi .dice-face-1 .dice-pip {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(70, 0, 12, 0.4);
+}
+
+.dice-style-esmeralda .dice-face {
+  background: linear-gradient(145deg, #1d8a55 0%, #094528 100%);
+  border-color: #ffd166;
+  box-shadow: inset 0 0 8px rgba(255, 209, 102, 0.25);
+}
+.dice-style-esmeralda .dice-pip,
+.dice-style-esmeralda .dice-face-1 .dice-pip {
+  background: #ffd166;
+  box-shadow: inset 0 1px 2px rgba(100, 65, 0, 0.4);
+}
+
+.dice-style-obsidiana .dice-face {
+  background: linear-gradient(145deg, #2b303a 0%, #101318 100%);
+  border-color: #d99b1e;
+  box-shadow: inset 0 0 9px rgba(255, 209, 102, 0.2);
+}
+.dice-style-obsidiana .dice-pip,
+.dice-style-obsidiana .dice-face-1 .dice-pip {
+  background: #ffd166;
+  box-shadow: 0 0 4px rgba(255, 209, 102, 0.6);
+}
+
+.dice-face-1 { transform: rotateY(0deg) translateZ(24px); }
+.dice-face-2 { transform: rotateY(180deg) translateZ(24px); }
+.dice-face-3 { transform: rotateY(90deg) translateZ(24px); }
+.dice-face-4 { transform: rotateY(-90deg) translateZ(24px); }
+.dice-face-5 { transform: rotateX(90deg) translateZ(24px); }
+.dice-face-6 { transform: rotateX(-90deg) translateZ(24px); }
+
+.dice-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #1e293b;
+  box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.45);
+}
+
+.dice-face-1 .dice-pip {
+  width: 11px;
+  height: 11px;
+  background: #c8102e;
+}
+
+/* Piece Step-by-Step Motion (gentle pasito en pasito with SVG fill-box origin) */
+.ludo-piece-group {
+  transition: transform 140ms cubic-bezier(0.25, 0.85, 0.45, 1);
+}
+
+.ludo-piece-inner {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ludo-piece-inner.step-a {
+  animation: pieceStepA 140ms ease-in-out;
+}
+
+.ludo-piece-inner.step-b {
+  animation: pieceStepB 140ms ease-in-out;
+}
+
+@keyframes pieceStepA {
+  0% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes pieceStepB {
+  0% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes hourglassFlip {
+  0%, 75% { transform: rotate(0deg); }
+  90%, 100% { transform: rotate(180deg); }
+}
+
+.hourglass-tick {
+  animation: hourglassFlip 3s ease-in-out infinite;
+}
+
+.ludo-piece-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.ludo-piece-group.legal .ludo-piece-ring {
+  opacity: 1;
+  animation: legalPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes legalPulse {
+  0%, 100% { transform: scale(1); opacity: 0.95; }
+  50% { transform: scale(1.22); opacity: 0.25; }
+}
+
+/* Skull Capture Effect */
+@keyframes skullImpact {
+  0% { transform: translate(-50%, -50%) scale(0.3) rotate(-18deg); opacity: 0; }
+  25% { transform: translate(-50%, -70%) scale(1.3) rotate(10deg); opacity: 1; }
+  55% { transform: translate(-50%, -82%) scale(1.05) rotate(-6deg); opacity: 1; }
+  100% { transform: translate(-50%, -120%) scale(0.85) rotate(0deg); opacity: 0; }
+}
+
+@keyframes shockwaveRing {
+  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; }
+}
+
+.capture-skull-fx {
+  animation: skullImpact 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.capture-shockwave-fx {
+  animation: shockwaveRing 0.7s ease-out forwards;
+}
+
+/* Goal Arrival Badge */
+@keyframes goalBadgePop {
+  0% { transform: translate(-50%, -30%) scale(0.4); opacity: 0; }
+  25% { transform: translate(-50%, -60%) scale(1.15); opacity: 1; }
+  75% { transform: translate(-50%, -85%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -115%) scale(0.9); opacity: 0; }
+}
+
+.goal-badge-fx {
+  animation: goalBadgePop 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Elemental Animated Board Keyframes */
+@keyframes fireFlicker {
+  0%, 100% { transform: scaleY(1) scaleX(1); opacity: 0.9; }
+  35% { transform: scaleY(1.14) scaleX(0.94); opacity: 1; }
+  70% { transform: scaleY(0.92) scaleX(1.05); opacity: 0.82; }
+}
+
+@keyframes emberRise {
+  0% { transform: translateY(0) scale(1); opacity: 0.85; }
+  70% { opacity: 0.7; }
+  100% { transform: translateY(-28px) scale(0.35); opacity: 0; }
+}
+
+@keyframes iceShimmer {
+  0%, 100% { transform: scale(0.88) rotate(0deg); opacity: 0.45; }
+  50% { transform: scale(1.16) rotate(22deg); opacity: 0.95; }
+}
+
+@keyframes lightningFlash {
+  0%, 72%, 100% { opacity: 0.18; }
+  76% { opacity: 1; }
+  80% { opacity: 0.25; }
+  84% { opacity: 0.95; }
+}
+
+@keyframes waterRipple {
+  0% { transform: scale(0.75); opacity: 0.65; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+@keyframes neonPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes starTwinkle {
+  0%, 100% { transform: scale(0.7); opacity: 0.35; }
+  50% { transform: scale(1.25); opacity: 1; }
+}
+
+.anim-fire {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: fireFlicker 1.3s ease-in-out infinite;
+}
+
+.anim-ember {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: emberRise 2.1s ease-out infinite;
+}
+
+.anim-ice {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iceShimmer 2.6s ease-in-out infinite;
+}
+
+.anim-lightning {
+  animation: lightningFlash 2.8s linear infinite;
+}
+
+.anim-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: waterRipple 2.4s ease-out infinite;
+}
+
+.anim-neon {
+  animation: neonPulse 1.9s ease-in-out infinite;
+}
+
+.anim-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starTwinkle 2.2s ease-in-out infinite;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 209, 102, 0.35);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garland-lights,
+  .snowflake,
+  .dice-cube-wrapper.rolling,
+  .ludo-piece-inner.hopping,
+  .ludo-piece-group.legal .ludo-piece-ring,
+  .capture-skull-fx,
+  .capture-shockwave-fx,
+  .goal-badge-fx,
+  .anim-fire,
+  .anim-ember,
+  .anim-ice,
+  .anim-lightning,
+  .anim-ripple,
+  .anim-neon,
+  .anim-twinkle {
+    animation: none !important;
+    transition: none !important;
+  }
+}
