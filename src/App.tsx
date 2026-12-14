@@ -97,7 +97,6 @@ import {
   formatCredits,
   formatCreditsLabel,
   formatDateShort,
-  generatePlayerId,
   hydrateUserAccount,
   loadDB,
   loadLocalHouseFeePct,
@@ -105,7 +104,6 @@ import {
   recordLocalHouseCommission,
   saveDB,
   saveSession,
-  sha256,
 } from './utils/storage';
 
 interface ActiveMatch {
@@ -206,6 +204,9 @@ export default function App() {
         setCloudUser(null);
         setCloudUsername(null);
         setCloudMovs([]);
+        setSessionUser(null);
+        saveSession(null);
+        setShowAdminConsole(false);
       }
       setAuthReady(true);
     });
@@ -233,6 +234,12 @@ export default function App() {
   const isGoogleAdmin = Boolean(
     fbUser?.emailVerified && fbUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
+
+  useEffect(() => {
+    if (!isGoogleAdmin && showAdminConsole) {
+      setShowAdminConsole(false);
+    }
+  }, [isGoogleAdmin, showAdminConsole]);
 
   const currentUser: UserAccount | null = useMemo(() => {
     if (isCloudMode && cloudUser) {
@@ -349,42 +356,6 @@ export default function App() {
     } finally {
       setAuthBusy(false);
     }
-  };
-
-  const handleQuickDemo = async () => {
-    const demoName = 'jugador_demo';
-    if (!db.users[demoName]) {
-      const hash = await sha256('demo12345');
-      updateDB((draft) => {
-        draft.users[demoName] = hydrateUserAccount(
-          {
-            playerId: generatePlayerId(demoName),
-            hash,
-            balance: 2000,
-            coins: 250,
-            movs: [
-              {
-                id: `demo-${Date.now()}`,
-                date: Date.now(),
-                kind: 'recarga',
-                title: 'Bono demo',
-                detail: 'Saldo inicial + 250 🪙',
-                amount: 2000,
-                amount0: 2000,
-                status: 'paid',
-              },
-            ],
-            created: Date.now(),
-          },
-          demoName
-        );
-      });
-    }
-    setAuthErr('');
-    setSessionUser(demoName);
-    saveSession(demoName);
-    setScreen('home');
-    showToast('👑 ¡Bienvenido a LUDO CASH (Demo)!');
   };
 
   const handleLogout = () => {
@@ -1372,24 +1343,6 @@ export default function App() {
                 </svg>
                 <span>{authBusy ? 'Conectando…' : 'Continuar con Google'}</span>
               </button>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleQuickDemo}
-                  className="flex min-h-[42px] items-center justify-center rounded-xl border border-white/15 bg-white/10 text-xs font-bold text-[#bfe0cd] hover:bg-white/15 cursor-pointer"
-                >
-                  Demo local
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAdminConsole(true)}
-                  className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-black/40 text-xs font-bold text-white hover:bg-black/60 cursor-pointer"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#ffd166]" />
-                  <span>Admin</span>
-                </button>
-              </div>
             </div>
             {authErr && <p className="mt-3 text-xs font-medium text-[#ff8a8a]">{authErr}</p>}
           </div>
@@ -2470,14 +2423,16 @@ export default function App() {
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setShowAdminConsole(true)}
-                          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-black/45 text-xs font-bold text-[#ffd166] hover:bg-black/65 cursor-pointer"
-                        >
-                          <ShieldCheck className="h-4 w-4" />
-                          <span>Panel Admin (Promotor)</span>
-                        </button>
+                        {isGoogleAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAdminConsole(true)}
+                            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-black/45 text-xs font-bold text-[#ffd166] hover:bg-black/65 cursor-pointer"
+                          >
+                            <ShieldCheck className="h-4 w-4" />
+                            <span>Panel Admin (Promotor)</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -2816,8 +2771,8 @@ export default function App() {
         />
       )}
 
-      {/* iOS-Style Admin Console (Black / White / Cream RGBA) */}
-      {showAdminConsole && (
+      {/* iOS-Style Admin Console (Black / White / Cream RGBA — Authorized Google Admin Only) */}
+      {showAdminConsole && isGoogleAdmin && (
         <AdminConsole
           firebaseEmail={fbUser?.email || null}
           firebaseVerified={Boolean(fbUser?.emailVerified)}

@@ -664,12 +664,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
             </div>
 
             <p className="mt-4 text-xs leading-relaxed text-[rgba(28,28,32,0.76)]">
-              Por seguridad del sistema y protección de saldos, el panel de administrador solo se desbloquea iniciando sesión con la cuenta Google autorizada (<b>{ADMIN_EMAIL}</b>).
+              Por seguridad del sistema y protección de saldos, el panel de administrador solo está habilitado para la cuenta Google oficial del administrador.
             </p>
 
             {firebaseEmail && !isGoogleAdmin && (
               <div className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
-                Sesión actual ({firebaseEmail}) no tiene permisos de administrador.
+                La sesión actual ({firebaseEmail}) no tiene permisos de administrador.
               </div>
             )}
 
@@ -683,7 +683,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
               }}
             >
               <ShieldCheck className="h-4 w-4" />
-              <span>Entrar con Google ({ADMIN_EMAIL})</span>
+              <span>Entrar con Google Autorizado</span>
             </button>
           </div>
         ) : (
