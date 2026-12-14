@@ -1,0 +1,501 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private player wallet, identity, and customization profile stored per Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^LC-[0-9]{6}$"
+        },
+        "balance": {
+          "type": "integer",
+          "description": "Real-money balance in cents (S/)."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Free in-game gold coins."
+        },
+        "kyc": {
+          "type": "string",
+          "enum": ["none", "pending", "verified"]
+        },
+        "played": {
+          "type": "integer"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "excludedUntil": {
+          "type": "integer"
+        },
+        "friends": {
+          "type": "array"
+        },
+        "unlockedBoards": {
+          "type": "array"
+        },
+        "unlockedPieces": {
+          "type": "array"
+        },
+        "unlockedDice": {
+          "type": "array"
+        },
+        "equippedBoard": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "equippedPiece": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "equippedDice": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "email",
+        "photoURL",
+        "playerId",
+        "balance",
+        "coins",
+        "kyc",
+        "played",
+        "wins",
+        "excludedUntil",
+        "friends",
+        "unlockedBoards",
+        "unlockedPieces",
+        "unlockedDice",
+        "equippedBoard",
+        "equippedPiece",
+        "equippedDice",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserMovement": {
+      "title": "UserMovement",
+      "description": "Immutable financial, shop, or match movement inside a user's movements subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["partida", "recarga", "retiro", "tienda"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "amount0": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["paid", "pending", "requested", "approved", "failed"]
+        },
+        "result": {
+          "type": "string",
+          "enum": ["ganada", "perdida", ""]
+        },
+        "free": {
+          "type": "boolean"
+        },
+        "coinsEarned": {
+          "type": "integer"
+        },
+        "coinDelta": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "kind", "title", "detail", "amount", "amount0", "status", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "PII-free public lookup profile keyed by LC-XXXXXX for friend search and ranking.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^LC-[0-9]{6}$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "played": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "playerId", "username", "wins", "played", "updatedAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "Promoter-assisted Yape deposit (with receipt thumbnail) or withdrawal request.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^LC-[0-9]{6}$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["recarga", "retiro"]
+        },
+        "requestedAmountCents": {
+          "type": "integer"
+        },
+        "approvedAmountCents": {
+          "type": "integer"
+        },
+        "yapeTarget": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "proofImage": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed", "rejected"]
+        },
+        "handledBy": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "playerId",
+        "username",
+        "kind",
+        "requestedAmountCents",
+        "approvedAmountCents",
+        "yapeTarget",
+        "proofImage",
+        "note",
+        "status",
+        "handledBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PromoterConfig": {
+      "title": "PromoterConfig",
+      "description": "Public promoter WhatsApp and Yape contact settings managed by Admin.",
+      "type": "object",
+      "properties": {
+        "promoterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "promoterPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30
+        },
+        "yapeNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30
+        },
+        "yapeHolder": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "welcomeMessage": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "houseFeePct": {
+          "type": "integer",
+          "description": "Internal commission percentage (0-25) hidden from players."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "promoterName",
+        "promoterPhone",
+        "yapeNumber",
+        "yapeHolder",
+        "welcomeMessage",
+        "updatedAt"
+      ]
+    },
+    "HouseCommissionEntry": {
+      "title": "HouseCommissionEntry",
+      "description": "Internal company revenue entry from credit-staked matches and credit shop purchases.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^LC-[0-9]{6}$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["match", "shop"]
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "playerCount": {
+          "type": "integer"
+        },
+        "stakeCents": {
+          "type": "integer"
+        },
+        "potCents": {
+          "type": "integer"
+        },
+        "prizeCents": {
+          "type": "integer"
+        },
+        "feeCents": {
+          "type": "integer"
+        },
+        "feePct": {
+          "type": "integer"
+        },
+        "won": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "playerId",
+        "username",
+        "entryType",
+        "mode",
+        "playerCount",
+        "stakeCents",
+        "potCents",
+        "prizeCents",
+        "feeCents",
+        "feePct",
+        "won",
+        "createdAt"
+      ]
+    },
+    "TreasuryLogEntry": {
+      "title": "TreasuryLogEntry",
+      "description": "Admin-only ledger of Yape cash-in, coin grants, and Yape cash-out withdrawals.",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 16,
+          "pattern": "^LC-[0-9]{6}$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "operation": {
+          "type": "string",
+          "enum": ["recarga_cash", "recarga_coins", "retiro_cash"]
+        },
+        "amountValue": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "handledBy": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "targetUid",
+        "playerId",
+        "username",
+        "operation",
+        "amountValue",
+        "note",
+        "handledBy",
+        "createdAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted admin role assignment keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account documents owned by uid or readable/updatable by Admin."
+    },
+    "/users/{uid}/movements/{movId}": {
+      "schema": { "$ref": "#/entities/UserMovement" },
+      "description": "Movement ledger subcollection belonging to a user."
+    },
+    "/publicProfiles/{playerId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "PII-free public profile documents indexed by LC-XXXXXX playerId."
+    },
+    "/paymentRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Recarga and Retiro requests handled by the promoter/admin."
+    },
+    "/config/{docId}": {
+      "schema": { "$ref": "#/entities/PromoterConfig" },
+      "description": "Promoter Yape/WhatsApp contact details and internal fee config editable only by Admin."
+    },
+    "/houseCommissions/{entryId}": {
+      "schema": { "$ref": "#/entities/HouseCommissionEntry" },
+      "description": "Internal match commissions and shop revenue readable only by Admin."
+    },
+    "/treasuryLogs/{entryId}": {
+      "schema": { "$ref": "#/entities/TreasuryLogEntry" },
+      "description": "Admin-only Yape recharge and withdrawal ledger."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role documents."
+    }
+  }
+}

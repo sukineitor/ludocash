@@ -41,6 +41,15 @@ export const BOARD_CATALOG: BoardCatalogItem[] = [
     badge: 'Incluido',
   },
   {
+    id: 'estadio',
+    name: 'Estadio Fútbol',
+    description: 'Cancha verde, gradas de estadio, balón y flechas.',
+    coinPrice: 120,
+    cashPriceCents: 150,
+    tag: 'clasico',
+    badge: 'Nuevo',
+  },
+  {
     id: 'halloween',
     name: 'Halloween Embrujado',
     description: 'Calabazas brillantes, telarañas en las esquinas y magia nocturna.',

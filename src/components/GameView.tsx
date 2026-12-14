@@ -32,10 +32,11 @@ import {
   legalMoves,
   rollDieValue,
 } from '../utils/ludoEngine';
-import { APP_CFG, formatMoney } from '../utils/storage';
+import { APP_CFG, formatCreditsLabel } from '../utils/storage';
 import { sound } from '../utils/sound';
 import { ChatBubble } from './ChatBubble';
 import { ConfettiCanvas } from './ConfettiCanvas';
+import { CreditIcon } from './CreditIcon';
 import { Dice3D } from './Dice3D';
 import { LudoBoard } from './LudoBoard';
 
@@ -47,6 +48,7 @@ interface GameViewProps {
   gameMode: GameMode;
   betKind: BetKind;
   stakeAmount: number;
+  houseFeePct?: number;
   invitedFriends: FriendInviteTarget[];
   boardTheme: BoardThemeId;
   pieceStyle: PieceStyleId;
@@ -84,6 +86,7 @@ export const GameView: React.FC<GameViewProps> = ({
   gameMode,
   betKind,
   stakeAmount,
+  houseFeePct = APP_CFG.houseFeePct,
   invitedFriends,
   boardTheme,
   pieceStyle,
@@ -261,7 +264,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
       const cashStake = betKind === 'cash' ? stakeAmount : 0;
       const pot = cashStake * playerCount;
-      const fee = Math.floor((pot * APP_CFG.houseFeePct) / 100);
+      const fee = Math.floor((pot * houseFeePct) / 100);
       const netPrize = pot - fee;
       const coinPrize = betKind === 'coins' ? stakeAmount * playerCount : 0;
       const bonusCoins = calculateCoinReward(won, playerCount, cashStake, quitting);
@@ -281,8 +284,8 @@ export const GameView: React.FC<GameViewProps> = ({
       let body = reason;
       if (betKind === 'cash') {
         body = won
-          ? `Premio: ${formatMoney(netPrize)}\n${reason}`
-          : `Perdiste ${formatMoney(stakeAmount)}\n${reason}`;
+          ? `Premio: +${formatCreditsLabel(netPrize)}\n${reason}`
+          : `Perdiste ${formatCreditsLabel(stakeAmount)}\n${reason}`;
       } else if (betKind === 'coins') {
         body = won
           ? `Premio: 🪙 ${coinPrize} monedas\n${reason}`
@@ -291,7 +294,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
       setResultModal({ won, title, body, coinsEarned });
     },
-    [seats, onFinishGame, betKind, stakeAmount, playerCount]
+    [seats, onFinishGame, betKind, stakeAmount, playerCount, houseFeePct]
   );
 
   const executeMove = useCallback(
@@ -702,8 +705,6 @@ export const GameView: React.FC<GameViewProps> = ({
   const ringCircumference = 100.53;
   const ringOffset = ringCircumference * (1 - (isHumanTurn ? timerPct / 100 : 1));
 
-  const cashPot = betKind === 'cash' ? stakeAmount * playerCount : 0;
-  const cashPrize = cashPot - Math.floor((cashPot * APP_CFG.houseFeePct) / 100);
   const coinPrize = betKind === 'coins' ? stakeAmount * playerCount : 0;
 
   const matchSecsTotal = Math.ceil(matchTimeLeftMs / 1000);
@@ -741,13 +742,16 @@ export const GameView: React.FC<GameViewProps> = ({
                 {matchMM}:{matchSS}
               </span>
             )}
-            <span className="truncate">
-              {betKind === 'cash'
-                ? formatMoney(cashPrize)
-                : betKind === 'coins'
-                  ? `🪙 ${coinPrize}`
-                  : 'Gratis'}
-            </span>
+            {betKind === 'cash' ? (
+              <span className="inline-flex items-center gap-1 truncate">
+                <CreditIcon className="h-4 w-4" />
+                <span>{formatCreditsLabel(stakeAmount)}</span>
+              </span>
+            ) : (
+              <span className="truncate">
+                {betKind === 'coins' ? `🪙 ${coinPrize}` : 'Gratis'}
+              </span>
+            )}
             <span className="font-normal text-[#bfe0cd]">· {playerCount}P</span>
           </div>
 
@@ -1137,7 +1141,7 @@ export const GameView: React.FC<GameViewProps> = ({
             <h2 className="mt-2 text-xl font-bold text-white">¿Salir de la mesa?</h2>
             <p className="mt-2 text-sm text-[#e4f7ea]">
               {betKind === 'cash'
-                ? `Perderás tu apuesta de ${formatMoney(stakeAmount)}.`
+                ? `Perderás tu apuesta de ${formatCreditsLabel(stakeAmount)}.`
                 : betKind === 'coins'
                   ? `Perderás ${stakeAmount} 🪙.`
                   : 'Volverás al inicio.'}

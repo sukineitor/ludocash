@@ -627,6 +627,21 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     centerCircleFill: '#1e1b4b',
     centerCircleStroke: '#ffd166',
   },
+  estadio: {
+    outerWrap: 'from-[#38bdf8] via-[#0284c7] to-[#0f172a] ring-[#7dd3fc]/85',
+    innerBorder: 'bg-[#095d38] ring-[#38bdf8]/55',
+    boardFill: '#0b7d4b',
+    cellFill: '#10b981',
+    cellStroke: '#064e3b',
+    starCellFill: '#f8fafc',
+    starCellStroke: '#0284c7',
+    starIconColor: '#0284c7',
+    quadInnerFill: '#16a34a',
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.92,
+    centerCircleFill: '#0f172a',
+    centerCircleStroke: '#ffd166',
+  },
 };
 
 export const LudoBoard: React.FC<LudoBoardProps> = ({
@@ -822,6 +837,10 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                 fillOpacity="0.12"
               />
             </pattern>
+            <pattern id="stadiumTurf" width="24" height="24" patternUnits="userSpaceOnUse">
+              <rect width="12" height="24" fill="#16a34a" fillOpacity="0.28" />
+              <rect x="12" width="12" height="24" fill="#15803d" fillOpacity="0.28" />
+            </pattern>
             <filter id="pieceShadow" x="-40%" y="-40%" width="180%" height="180%">
               <feDropShadow dx="0" dy="2.8" stdDeviation="2.2" floodColor="#000" floodOpacity="0.62" />
             </filter>
@@ -829,6 +848,9 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
 
           {/* Base Board */}
           <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill={theme.boardFill} />
+          {boardTheme === 'estadio' && (
+            <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#stadiumTurf)" />
+          )}
           {boardTheme === 'navidad' && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#candyStripe)" />
           )}
@@ -1403,6 +1425,104 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                     stroke={COL_HEX[c]}
                     strokeWidth={2}
                   />
+                ) : boardTheme === 'estadio' ? (
+                  <>
+                    {/* Stadium Bleacher Frame */}
+                    <rect
+                      x={x0 + 3}
+                      y={y0 + 3}
+                      width={quadOuterSize - 6}
+                      height={quadOuterSize - 6}
+                      rx={16}
+                      fill="#334155"
+                      stroke={COL_HEX[c]}
+                      strokeWidth={3}
+                    />
+                    <rect
+                      x={x0 + 10}
+                      y={y0 + 10}
+                      width={quadOuterSize - 20}
+                      height={quadOuterSize - 20}
+                      rx={12}
+                      fill="none"
+                      stroke="#94a3b8"
+                      strokeDasharray="4 3"
+                      strokeWidth={2}
+                      strokeOpacity={0.65}
+                    />
+                    {/* Green Soccer Pitch */}
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={14}
+                      fill="#16a34a"
+                      stroke="#ffffff"
+                      strokeWidth={2.2}
+                    />
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={14}
+                      fill="url(#stadiumTurf)"
+                    />
+                    {/* Pitch Midfield Line & Center Circle */}
+                    <line
+                      x1={qx * cell + quadInnerOffset}
+                      y1={centerY}
+                      x2={qx * cell + quadInnerOffset + quadInnerSize}
+                      y2={centerY}
+                      stroke="#ffffff"
+                      strokeOpacity={0.65}
+                      strokeWidth={1.6}
+                    />
+                    <circle
+                      cx={centerX}
+                      cy={centerY}
+                      r={24}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity={0.75}
+                      strokeWidth={1.6}
+                    />
+                    {/* Top & Bottom Penalty Boxes */}
+                    <rect
+                      x={centerX - 30}
+                      y={qy * cell + quadInnerOffset}
+                      width={60}
+                      height={16}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity={0.7}
+                      strokeWidth={1.5}
+                    />
+                    <rect
+                      x={centerX - 30}
+                      y={qy * cell + quadInnerOffset + quadInnerSize - 16}
+                      width={60}
+                      height={16}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity={0.7}
+                      strokeWidth={1.5}
+                    />
+                    {/* Classic Soccer Ball in Center */}
+                    <circle
+                      cx={centerX}
+                      cy={centerY}
+                      r={10.5}
+                      fill="#ffffff"
+                      stroke="#0f172a"
+                      strokeWidth={1.4}
+                    />
+                    <polygon
+                      points={starPoints(centerX, centerY, 4.5, 4.2)}
+                      fill="#0f172a"
+                    />
+                  </>
                 ) : (
                   <rect
                     x={qx * cell + quadInnerOffset}
@@ -1437,6 +1557,28 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
             const startColorIdx = cfg.start.findIndex((s) => s === i);
             const isStarSafe = isKillArena ? false : STAR_ONLY_INDICES.has(i);
             const isStart = startColorIdx >= 0;
+            const entryArrow = isKillArena
+              ? ({
+                  34: { color: 0, rot: -90 },
+                  7: { color: 1, rot: 0 },
+                  16: { color: 2, rot: 90 },
+                  25: { color: 3, rot: 180 },
+                }[i] ?? null)
+              : ({
+                  50: { color: 0, rot: -90 },
+                  11: { color: 1, rot: 0 },
+                  24: { color: 2, rot: 90 },
+                  37: { color: 3, rot: 180 },
+                }[i] ?? null);
+            const cellCx = tx * cell + cell / 2;
+            const cellCy = ty * cell + cell / 2;
+            const defaultCellFill =
+              boardTheme === 'estadio'
+                ? i % 2 === 0
+                  ? '#10b981'
+                  : '#0d9488'
+                : theme.cellFill;
+
             return (
               <g key={`track-${i}`}>
                 <rect
@@ -1450,7 +1592,7 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                       ? COL_HEX[startColorIdx]
                       : isStarSafe
                         ? theme.starCellFill
-                        : theme.cellFill
+                        : defaultCellFill
                   }
                   stroke={
                     isStart
@@ -1466,14 +1608,27 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                 {(isStart || isStarSafe) && (
                   <polygon
                     points={starPoints(
-                      tx * cell + cell / 2,
-                      ty * cell + cell / 2,
+                      cellCx,
+                      cellCy,
                       isKillArena ? 12.5 : 10.5,
                       isKillArena ? 5.2 : 4.5
                     )}
                     fill={isStart ? '#ffffff' : theme.starIconColor}
                     fillOpacity={isStart ? 0.95 : 0.88}
                   />
+                )}
+                {entryArrow && !isStart && !isStarSafe && (
+                  <g transform={`translate(${cellCx}, ${cellCy}) rotate(${entryArrow.rot})`}>
+                    <path
+                      d="M -6 -7 L 3 0 L -6 7 M 1 -7 L 9 0 L 1 7"
+                      fill="none"
+                      stroke={boardTheme === 'estadio' ? '#ffffff' : COL_HEX[entryArrow.color]}
+                      strokeWidth={2.5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={0.9}
+                    />
+                  </g>
                 )}
               </g>
             );

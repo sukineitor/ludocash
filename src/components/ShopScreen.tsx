@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Coins, Dices, LayoutGrid, Palette, SlidersHorizontal } from 'lucide-react';
+import { Check, Dices, LayoutGrid, Palette, SlidersHorizontal } from 'lucide-react';
 import {
   BoardThemeId,
   DiceStyleId,
@@ -10,7 +10,8 @@ import {
 import { BOARD_CATALOG, CatalogCategoryTag, DICE_CATALOG, PIECE_CATALOG } from '../utils/catalog';
 import { COL_DARK, COL_HEX } from '../utils/ludoEngine';
 import { sound } from '../utils/sound';
-import { formatMoney } from '../utils/storage';
+import { formatCreditsLabel } from '../utils/storage';
+import { CreditIcon } from './CreditIcon';
 import { Dice3D } from './Dice3D';
 import { LudoBoard, PieceGraphic } from './LudoBoard';
 
@@ -243,8 +244,8 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                         onClick={() => onBuyItem('board', item.id, 'cash')}
                         className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        <Coins className="h-3.5 w-3.5 text-[#ffd166]" />
-                        <span>{formatMoney(item.cashPriceCents)}</span>
+                        <CreditIcon className="h-4 w-4" />
+                        <span>{formatCreditsLabel(item.cashPriceCents)}</span>
                       </button>
                     </div>
                   )}
@@ -355,8 +356,8 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                         onClick={() => onBuyItem('piece', item.id, 'cash')}
                         className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        <Coins className="h-3.5 w-3.5 text-[#ffd166]" />
-                        <span>{formatMoney(item.cashPriceCents)}</span>
+                        <CreditIcon className="h-4 w-4" />
+                        <span>{formatCreditsLabel(item.cashPriceCents)}</span>
                       </button>
                     </div>
                   )}
@@ -387,7 +388,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                 }`}
               >
                 <div>
-                  <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-2xl border border-white/10 bg-[#052316]/85 p-3">
+                  <div className="flex h-28 flex-col items-center justify-center rounded-2xl border border-white/10 bg-[#052316]/85 p-3">
                     <Dice3D
                       value={pState?.value ?? 6}
                       rollCount={pState?.rollCount ?? 0}
@@ -398,9 +399,6 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                       accentColor="#ffd166"
                       onRoll={() => triggerPreviewRoll(item.id)}
                     />
-                    <span className="text-[10px] font-medium text-[#bfe0cd]">
-                      Toca para girar
-                    </span>
                   </div>
 
                   <div className="mt-2 flex items-center justify-between gap-2">
@@ -443,8 +441,8 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
                         onClick={() => onBuyItem('dice', item.id, 'cash')}
                         className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        <Coins className="h-3.5 w-3.5 text-[#ffd166]" />
-                        <span>{formatMoney(item.cashPriceCents)}</span>
+                        <CreditIcon className="h-4 w-4" />
+                        <span>{formatCreditsLabel(item.cashPriceCents)}</span>
                       </button>
                     </div>
                   )}

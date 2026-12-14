@@ -36,7 +36,8 @@ export type BoardThemeId =
   | 'madera'
   | 'negro'
   | 'estrellas'
-  | 'magnetico';
+  | 'magnetico'
+  | 'estadio';
 export type PieceStyleId =
   | 'clasica'
   | 'arbolito'
@@ -88,9 +89,12 @@ export interface Movement {
 }
 
 export interface UserAccount {
+  uid?: string;
+  email?: string;
+  photoURL?: string;
   playerId: string;
   hash: string;
-  balance: number; // in cents (S/)
+  balance: number; // in cents (100 = 1 Crédito = S/ 1.00)
   coins: number; // game coins
   kyc: KycStatus;
   played: number;
@@ -98,7 +102,7 @@ export interface UserAccount {
   excludedUntil: number;
   movs: Movement[];
   created: number;
-  friends: string[]; // usernames of added friends
+  friends: string[]; // usernames or LC-XXXXXX IDs of added friends
   unlockedBoards: BoardThemeId[];
   unlockedPieces: PieceStyleId[];
   unlockedDice: DiceStyleId[];
@@ -109,6 +113,73 @@ export interface UserAccount {
 
 export interface UsersDB {
   users: Record<string, UserAccount>;
+}
+
+export interface PublicProfile {
+  uid: string;
+  playerId: string;
+  username: string;
+  wins: number;
+  played: number;
+  updatedAt?: number;
+}
+
+export interface PromoterConfig {
+  promoterName: string;
+  promoterPhone: string;
+  yapeNumber: string;
+  yapeHolder: string;
+  welcomeMessage: string;
+  houseFeePct?: number;
+  updatedAt?: number;
+}
+
+export interface HouseCommissionEntry {
+  id: string;
+  uid: string;
+  playerId: string;
+  username: string;
+  entryType: 'match' | 'shop';
+  mode: string;
+  playerCount: number;
+  stakeCents: number;
+  potCents: number;
+  prizeCents: number;
+  feeCents: number;
+  feePct: number;
+  won: boolean;
+  createdAt: number;
+}
+
+export interface TreasuryLogEntry {
+  id: string;
+  targetUid: string;
+  playerId: string;
+  username: string;
+  operation: 'recarga_cash' | 'recarga_coins' | 'retiro_cash';
+  amountValue: number;
+  note: string;
+  handledBy: string;
+  createdAt: number;
+}
+
+export type PaymentRequestStatus = 'pending' | 'completed' | 'rejected';
+
+export interface PaymentRequest {
+  id: string;
+  uid: string;
+  playerId: string;
+  username: string;
+  kind: 'recarga' | 'retiro';
+  requestedAmountCents: number;
+  approvedAmountCents: number;
+  yapeTarget: string;
+  proofImage: string;
+  note: string;
+  status: PaymentRequestStatus;
+  handledBy: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface FriendInviteTarget {

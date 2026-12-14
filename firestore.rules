@@ -1,0 +1,358 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'nardellagyl@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPlayerId(pid) {
+      return pid is string && pid.size() >= 9 && pid.size() <= 16 && pid.matches('^LC-[0-9]{6}$');
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'email', 'photoURL', 'playerId',
+          'balance', 'coins', 'kyc', 'played', 'wins', 'excludedUntil',
+          'friends', 'unlockedBoards', 'unlockedPieces', 'unlockedDice',
+          'equippedBoard', 'equippedPiece', 'equippedDice',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'email', 'photoURL', 'playerId',
+          'balance', 'coins', 'kyc', 'played', 'wins', 'excludedUntil',
+          'friends', 'unlockedBoards', 'unlockedPieces', 'unlockedDice',
+          'equippedBoard', 'equippedPiece', 'equippedDice',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.email is string && data.email.size() <= 120
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && isValidPlayerId(data.playerId)
+        && data.balance is int && data.balance >= 0
+        && data.coins is int && data.coins >= 0
+        && data.kyc in ['none', 'pending', 'verified']
+        && data.played is int && data.played >= 0
+        && data.wins is int && data.wins >= 0
+        && data.excludedUntil is int && data.excludedUntil >= 0
+        && data.friends is list && data.friends.size() <= 50
+        && (data.friends.size() == 0 || data.friends[0] is string)
+        && data.unlockedBoards is list && data.unlockedBoards.size() >= 1 && data.unlockedBoards.size() <= 30
+        && data.unlockedBoards[0] is string
+        && data.unlockedPieces is list && data.unlockedPieces.size() >= 1 && data.unlockedPieces.size() <= 30
+        && data.unlockedPieces[0] is string
+        && data.unlockedDice is list && data.unlockedDice.size() >= 1 && data.unlockedDice.size() <= 30
+        && data.unlockedDice[0] is string
+        && data.equippedBoard is string && data.equippedBoard.size() <= 40
+        && data.equippedPiece is string && data.equippedPiece.size() <= 40
+        && data.equippedDice is string && data.equippedDice.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMovement(data) {
+      return data.keys().hasAll([
+          'uid', 'kind', 'title', 'detail', 'amount', 'amount0', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'kind', 'title', 'detail', 'amount', 'amount0', 'status',
+          'result', 'free', 'coinsEarned', 'coinDelta', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.kind in ['partida', 'recarga', 'retiro', 'tienda']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.detail is string && data.detail.size() <= 160
+        && data.amount is int
+        && data.amount0 is int
+        && data.status in ['paid', 'pending', 'requested', 'approved', 'failed']
+        && (!('result' in data) || data.result in ['ganada', 'perdida', ''])
+        && (!('free' in data) || data.free is bool)
+        && (!('coinsEarned' in data) || data.coinsEarned is int)
+        && (!('coinDelta' in data) || data.coinDelta is int)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['uid', 'playerId', 'username', 'wins', 'played', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'playerId', 'username', 'wins', 'played', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidPlayerId(data.playerId)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.wins is int && data.wins >= 0
+        && data.played is int && data.played >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRequest(data) {
+      return data.keys().hasAll([
+          'uid', 'playerId', 'username', 'kind', 'requestedAmountCents',
+          'approvedAmountCents', 'yapeTarget', 'proofImage', 'note',
+          'status', 'handledBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'playerId', 'username', 'kind', 'requestedAmountCents',
+          'approvedAmountCents', 'yapeTarget', 'proofImage', 'note',
+          'status', 'handledBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidPlayerId(data.playerId)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.kind in ['recarga', 'retiro']
+        && data.requestedAmountCents is int && data.requestedAmountCents >= 0
+        && data.approvedAmountCents is int && data.approvedAmountCents >= 0
+        && data.yapeTarget is string && data.yapeTarget.size() <= 80
+        && data.proofImage is string && data.proofImage.size() <= 120000
+        && data.note is string && data.note.size() <= 200
+        && data.status in ['pending', 'completed', 'rejected']
+        && data.handledBy is string && data.handledBy.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromoterConfig(data) {
+      return data.keys().hasAll([
+          'promoterName', 'promoterPhone', 'yapeNumber', 'yapeHolder', 'welcomeMessage', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'promoterName', 'promoterPhone', 'yapeNumber', 'yapeHolder', 'welcomeMessage', 'houseFeePct', 'updatedAt'
+        ])
+        && data.promoterName is string && data.promoterName.size() >= 2 && data.promoterName.size() <= 60
+        && data.promoterPhone is string && data.promoterPhone.size() >= 6 && data.promoterPhone.size() <= 30
+        && data.yapeNumber is string && data.yapeNumber.size() >= 6 && data.yapeNumber.size() <= 30
+        && data.yapeHolder is string && data.yapeHolder.size() >= 2 && data.yapeHolder.size() <= 60
+        && data.welcomeMessage is string && data.welcomeMessage.size() <= 300
+        && (!('houseFeePct' in data) || (data.houseFeePct is int && data.houseFeePct >= 0 && data.houseFeePct <= 25))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseCommission(data) {
+      return data.keys().hasAll([
+          'uid', 'playerId', 'username', 'entryType', 'mode', 'playerCount',
+          'stakeCents', 'potCents', 'prizeCents', 'feeCents', 'feePct', 'won', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'playerId', 'username', 'entryType', 'mode', 'playerCount',
+          'stakeCents', 'potCents', 'prizeCents', 'feeCents', 'feePct', 'won', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && isValidPlayerId(data.playerId)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.entryType in ['match', 'shop']
+        && data.mode is string && data.mode.size() >= 1 && data.mode.size() <= 30
+        && data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 4
+        && data.stakeCents is int && data.stakeCents >= 0
+        && data.potCents is int && data.potCents >= 0
+        && data.prizeCents is int && data.prizeCents >= 0
+        && data.feeCents is int && data.feeCents >= 0
+        && data.feePct is int && data.feePct >= 0 && data.feePct <= 25
+        && data.won is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTreasuryLog(data) {
+      return data.keys().hasAll([
+          'targetUid', 'playerId', 'username', 'operation', 'amountValue', 'note', 'handledBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'targetUid', 'playerId', 'username', 'operation', 'amountValue', 'note', 'handledBy', 'createdAt'
+        ])
+        && isValidId(data.targetUid)
+        && isValidPlayerId(data.playerId)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.operation in ['recarga_cash', 'recarga_coins', 'retiro_cash']
+        && data.amountValue is int && data.amountValue > 0
+        && data.note is string && data.note.size() <= 200
+        && data.handledBy is string && data.handledBy.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    // Users collection (PII isolated to owner or Admin)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserAccount(incoming())
+        && incoming().uid == uid
+        && incoming().balance == 0
+        && incoming().coins == 150
+        && incoming().kyc == 'none'
+        && incoming().played == 0
+        && incoming().wins == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().playerId == existing().playerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'balance', 'coins', 'kyc', 'updatedAt'
+          ])) ||
+          (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'photoURL', 'balance', 'coins', 'kyc',
+            'played', 'wins', 'excludedUntil', 'friends',
+            'unlockedBoards', 'unlockedPieces', 'unlockedDice',
+            'equippedBoard', 'equippedPiece', 'equippedDice', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if false;
+
+      // Subcollection for financial/game movements (Master Gate enforced)
+      match /movements/{movId} {
+        allow get: if isValidId(uid) && isValidId(movId) && (isOwner(uid) || isAdmin());
+        allow list: if isOwner(uid) || isAdmin();
+        allow create: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(movId)
+          && exists(/databases/$(database)/documents/users/$(uid))
+          && isValidUserMovement(incoming())
+          && incoming().uid == uid
+          && incoming().createdAt == request.time
+          && (isOwner(uid) || isAdmin());
+        allow update, delete: if false;
+      }
+    }
+
+    // PII-free public profiles keyed by LC-XXXXXX
+    match /publicProfiles/{playerId} {
+      allow get: if isSignedIn() && isValidPlayerId(playerId);
+      allow list: if isSignedIn() && existing().playerId is string;
+
+      allow create: if isVerifiedUser()
+        && isValidPlayerId(playerId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().playerId == playerId
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidPlayerId(playerId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().playerId == existing().playerId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().uid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'wins', 'played', 'updatedAt'
+          ]))
+        );
+
+      allow delete: if false;
+    }
+
+    // Promoter-assisted payment requests (Recarga / Retiro)
+    match /paymentRequests/{reqId} {
+      allow get: if isValidId(reqId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(reqId)
+        && isValidPaymentRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().approvedAmountCents == 0
+        && incoming().handledBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(reqId)
+        && isAdmin()
+        && isValidPaymentRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().playerId == existing().playerId
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status == 'pending' || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'approvedAmountCents', 'status', 'handledBy', 'note', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Internal company match commission & shop sales (Admin read-only)
+    match /houseCommissions/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidHouseCommission(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Admin-only Yape treasury logs
+    match /treasuryLogs/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(entryId)
+        && isValidTreasuryLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Promoter contact configuration
+    match /config/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow create, update: if isVerifiedUser()
+        && isValidId(docId)
+        && isAdmin()
+        && isValidPromoterConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Admin markers
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

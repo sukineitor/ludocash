@@ -1,4 +1,4 @@
-import { Movement, UserAccount, UsersDB } from '../types';
+import { HouseCommissionEntry, Movement, TreasuryLogEntry, UserAccount, UsersDB } from '../types';
 
 export const APP_CFG = {
   minStake: 100,
@@ -18,8 +18,21 @@ export const APP_CFG = {
 const DB_KEY = 'ludoNavidad.demo.v2';
 const SESSION_KEY = 'ludoNavidad.session.v2';
 
+const HOUSE_COMM_KEY = 'ludoCash.houseCommissions.v1';
+const TREASURY_LOG_KEY = 'ludoCash.treasuryLogs.v1';
+const HOUSE_FEE_LOCAL_KEY = 'ludoCash.houseFeePct.v1';
+
 export function formatMoney(cents: number): string {
   return 'S/ ' + (Number(cents || 0) / 100).toFixed(2);
+}
+
+export function formatCredits(cents: number): string {
+  const val = Number(cents || 0) / 100;
+  return Math.abs(val % 1) < 0.001 ? val.toFixed(0) : val.toFixed(2);
+}
+
+export function formatCreditsLabel(cents: number): string {
+  return `${formatCredits(cents)} Cr`;
 }
 
 export function formatDateShort(ms: number): string {
@@ -165,4 +178,80 @@ export function getDailyDeposited(u: UserAccount): number {
   return u.movs
     .filter((m) => m.kind === 'recarga' && m.date >= start && m.status !== 'failed')
     .reduce((sum, m) => sum + (m.amount0 || 0), 0);
+}
+
+export function loadLocalHouseFeePct(): number {
+  try {
+    const raw = localStorage.getItem(HOUSE_FEE_LOCAL_KEY);
+    if (raw !== null) {
+      const n = Math.round(Number(raw));
+      if (Number.isFinite(n) && n >= 0 && n <= 25) return n;
+    }
+  } catch {
+    // ignore
+  }
+  return APP_CFG.houseFeePct;
+}
+
+export function saveLocalHouseFeePct(pct: number): void {
+  try {
+    const clamped = Math.max(0, Math.min(25, Math.round(pct)));
+    localStorage.setItem(HOUSE_FEE_LOCAL_KEY, String(clamped));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalHouseCommissions(): HouseCommissionEntry[] {
+  try {
+    const raw = localStorage.getItem(HOUSE_COMM_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as HouseCommissionEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordLocalHouseCommission(
+  entry: Omit<HouseCommissionEntry, 'id' | 'createdAt'>
+): void {
+  try {
+    const list = loadLocalHouseCommissions();
+    list.unshift({
+      ...entry,
+      id: `hc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now(),
+    });
+    localStorage.setItem(HOUSE_COMM_KEY, JSON.stringify(list.slice(0, 200)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalTreasuryLogs(): TreasuryLogEntry[] {
+  try {
+    const raw = localStorage.getItem(TREASURY_LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TreasuryLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordLocalTreasuryLog(
+  entry: Omit<TreasuryLogEntry, 'id' | 'createdAt'>
+): void {
+  try {
+    const list = loadLocalTreasuryLogs();
+    list.unshift({
+      ...entry,
+      id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now(),
+    });
+    localStorage.setItem(TREASURY_LOG_KEY, JSON.stringify(list.slice(0, 200)));
+  } catch {
+    // ignore
+  }
 }
