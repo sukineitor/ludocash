@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send, Smile, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChatMessage, PlayerSeatInfo } from '../types';
+import { maskProfanity } from '../utils/chatFilter';
 import { COL_HEX } from '../utils/ludoEngine';
 
 interface ChatBubbleProps {
@@ -11,9 +12,12 @@ interface ChatBubbleProps {
   activeTab: 'chat' | 'emotes';
   unreadCount: number;
   previewMsg: ChatMessage | null;
+  isLocalMode?: boolean;
+  activeSenderSeatIdx?: number;
+  onSelectSenderSeat?: (seatIdx: number) => void;
   onSetOpen: (open: boolean) => void;
   onSetTab: (tab: 'chat' | 'emotes') => void;
-  onSendMessage: (text: string, isBigEmoji?: boolean) => void;
+  onSendMessage: (text: string, isBigEmoji?: boolean, senderSeatIdx?: number) => void;
 }
 
 export const BIG_EMOTES: { emoji: string; label: string }[] = [
@@ -31,7 +35,7 @@ export const BIG_EMOTES: { emoji: string; label: string }[] = [
   { emoji: '🏆', label: 'Rey' },
 ];
 
-const QUICK_EMOJIS = ['😂', '🔥', '💀', '🎉', '😭', '🍀', '🎄', '👏'];
+const QUICK_EMOJIS = ['😂', '👏', '🔥', '💀', '😭', '😡', '🎉', '🍀'];
 
 const QUICK_PHRASES = [
   '¡Buena jugada!',
@@ -44,7 +48,7 @@ function isPureEmoji(str: string): boolean {
   const trimmed = str.trim();
   if (!trimmed) return false;
   const withoutSpaces = trimmed.replace(/\s+/g, '');
-  const hasAlphaNum = /[a-zA-Z0-9¿?¡!.,]/.test(withoutSpaces);
+  const hasAlphaNum = /[a-zA-Z0-9¿?¡!.,*]/.test(withoutSpaces);
   return !hasAlphaNum && [...withoutSpaces].length <= 3;
 }
 
@@ -55,6 +59,9 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
   activeTab,
   unreadCount,
   previewMsg,
+  isLocalMode = false,
+  activeSenderSeatIdx = 0,
+  onSelectSenderSeat,
   onSetOpen,
   onSetTab,
   onSendMessage,
@@ -72,9 +79,9 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = input.trim();
-    if (!trimmed) return;
-    onSendMessage(trimmed, isPureEmoji(trimmed));
+    const safe = maskProfanity(input);
+    if (!safe) return;
+    onSendMessage(safe, isPureEmoji(safe), activeSenderSeatIdx);
     setInput('');
   };
 
@@ -89,7 +96,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
             exit={{ opacity: 0, scale: 0.92, y: 10 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="fixed right-2.5 top-14 z-50 flex w-[min(calc(100vw-20px),332px)] flex-col overflow-hidden rounded-2xl border border-[#ffd166]/55 bg-[#06281a]/96 shadow-[0_18px_48px_rgba(0,0,0,0.65)] backdrop-blur-md lg:bottom-22 lg:right-5 lg:top-auto"
-            style={{ height: 'min(58vh, 410px)' }}
+            style={{ height: 'min(58vh, 420px)' }}
           >
             {/* Header + Tabs (Chat | Emotes) */}
             <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#0b3b27] px-3 py-2">
@@ -134,29 +141,72 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
               </button>
             </div>
 
+            {/* Seat Selector in Local Mode */}
+            {isLocalMode && onSelectSenderSeat && (
+              <div className="flex items-center gap-1 border-b border-white/10 bg-black/30 px-2.5 py-1.5 overflow-x-auto no-scrollbar">
+                <span className="shrink-0 text-[10px] font-bold text-[#bfe0cd]">Envía:</span>
+                {seats.map((seat) => {
+                  const selected = seat.seatIndex === activeSenderSeatIdx;
+                  return (
+                    <button
+                      key={seat.seatIndex}
+                      type="button"
+                      onClick={() => onSelectSenderSeat(seat.seatIndex)}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#ffd166] text-[#2a1b00]'
+                          : 'bg-white/10 text-white hover:bg-white/20'
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ background: COL_HEX[seat.colorIndex] }}
+                      />
+                      <span className="max-w-[70px] truncate">{seat.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {activeTab === 'emotes' ? (
-              /* BIG EMOTES TAB */
+              /* BIG EMOTES TAB (Animated Square Cards) */
               <div className="flex flex-1 flex-col justify-between overflow-y-auto p-3">
                 <div>
                   <div className="mb-2 text-xs font-semibold text-[#ffd166]">
-                    Toca un emote para enviarlo en grande a la mesa
+                    Mazo de emojis · toca para sonar en la mesa
                   </div>
                   <div className="grid grid-cols-4 gap-2">
-                    {BIG_EMOTES.map((item) => (
-                      <button
+                    {BIG_EMOTES.map((item, idx) => (
+                      <motion.button
                         key={item.emoji}
                         type="button"
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ delay: idx * 0.02, duration: 0.18 }}
+                        whileHover={{ scale: 1.07, y: -2 }}
+                        whileTap={{ scale: 0.88 }}
                         onClick={() => {
-                          onSendMessage(item.emoji, true);
+                          onSendMessage(item.emoji, true, activeSenderSeatIdx);
                           onSetOpen(false);
                         }}
-                        className="flex flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.07] py-2 hover:border-[#ffd166] hover:bg-[#ffd166]/15 active:scale-90 transition-all cursor-pointer"
+                        className="flex aspect-square flex-col items-center justify-center rounded-2xl border-2 border-[#ffd166]/35 bg-gradient-to-b from-white/14 to-white/[0.04] p-1 shadow-md hover:border-[#ffd166] hover:bg-[#ffd166]/15 cursor-pointer"
                       >
-                        <span className="text-4xl leading-none">{item.emoji}</span>
-                        <span className="mt-1 text-[10px] font-bold text-[#bfe0cd]">
+                        <motion.span
+                          animate={{ rotate: [0, -6, 6, 0], scale: [1, 1.08, 1] }}
+                          transition={{
+                            repeat: Infinity,
+                            repeatDelay: 2.2 + (idx % 4) * 0.45,
+                            duration: 0.7,
+                          }}
+                          className="text-3xl leading-none"
+                        >
+                          {item.emoji}
+                        </motion.span>
+                        <span className="mt-1 text-[9.5px] font-extrabold text-[#bfe0cd]">
                           {item.label}
                         </span>
-                      </button>
+                      </motion.button>
                     ))}
                   </div>
                 </div>
@@ -167,7 +217,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                       key={phrase}
                       type="button"
                       onClick={() => {
-                        onSendMessage(phrase, false);
+                        onSendMessage(phrase, false, activeSenderSeatIdx);
                         onSetOpen(false);
                       }}
                       className="rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#ffd166] hover:text-[#3a2600] transition-colors cursor-pointer"
@@ -183,7 +233,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                 <div className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
                   {messages.length === 0 ? (
                     <div className="py-8 text-center text-xs text-[#bfe0cd]">
-                      Envía un mensaje o un emote grande 👋
+                      Envía un mensaje o un emoji; saldrá sobre la mesa 👋
                     </div>
                   ) : (
                     messages.map((msg) => (
@@ -225,7 +275,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
                     <button
                       key={em}
                       type="button"
-                      onClick={() => onSendMessage(em, true)}
+                      onClick={() => onSendMessage(em, true, activeSenderSeatIdx)}
                       title={`Enviar emote ${em}`}
                       className="flex h-8 w-8 items-center justify-center rounded-full text-xl hover:bg-white/15 active:scale-90 transition-transform cursor-pointer"
                     >
@@ -296,8 +346,12 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
         <button
           type="button"
           onClick={() => {
-            onSetTab('emotes');
-            onSetOpen(true);
+            if (isOpen && activeTab === 'emotes') {
+              onSetOpen(false);
+            } else {
+              onSetTab('emotes');
+              onSetOpen(true);
+            }
           }}
           aria-label="Abrir emotes"
           className="flex h-12 w-12 items-center justify-center rounded-full border border-[#ffd166]/60 bg-[#0b3b27] text-2xl shadow-lg hover:scale-105 active:scale-95 transition-transform cursor-pointer"
@@ -308,7 +362,7 @@ export const ChatBubble: React.FC<ChatBubbleProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (isOpen) {
+            if (isOpen && activeTab === 'chat') {
               onSetOpen(false);
             } else {
               onSetTab('chat');

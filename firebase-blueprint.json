@@ -64,6 +64,9 @@
         "unlockedDice": {
           "type": "array"
         },
+        "unlockedMusic": {
+          "type": "array"
+        },
         "equippedBoard": {
           "type": "string",
           "maxLength": 40
@@ -75,6 +78,19 @@
         "equippedDice": {
           "type": "string",
           "maxLength": 40
+        },
+        "equippedMusic": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nameChangesUsed": {
+          "type": "integer",
+          "description": "Count of username changes used (first 2 are free)."
+        },
+        "lastClaimRoomId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Most recent matchRoom ID settled or refunded atomically for anti-double-claim validation."
         },
         "createdAt": {
           "type": "string",
@@ -462,6 +478,78 @@
         }
       },
       "required": ["email", "role"]
+    },
+    "MatchRoom": {
+      "title": "MatchRoom",
+      "description": "Real-time multiplayer match room for Online and Friends play.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[A-Z0-9]{6}$" },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["online", "friends"] },
+        "gameMode": { "type": "string", "enum": ["classic", "timed_3", "timed_5"] },
+        "betKind": { "type": "string", "enum": ["free", "coins", "cash"] },
+        "stakeAmount": { "type": "integer" },
+        "playerCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished", "cancelled"] },
+        "participantUids": { "type": "array" },
+        "seats": { "type": "array" },
+        "stateTurn": { "type": "integer" },
+        "statePhase": { "type": "string", "enum": ["roll", "move", "finished"] },
+        "stateDice": { "type": "integer" },
+        "stateConsecutiveSixes": { "type": "integer" },
+        "stateWinner": { "type": "integer" },
+        "statePassed": { "type": "boolean" },
+        "stateAllowAnyStart": { "type": "boolean" },
+        "stateArena": { "type": "string", "enum": ["classic", "kill_short"] },
+        "pieces0": { "type": "array" },
+        "pieces1": { "type": "array" },
+        "pieces2": { "type": "array" },
+        "pieces3": { "type": "array" },
+        "kills": { "type": "array" },
+        "rollCount": { "type": "integer" },
+        "lastChatId": { "type": "string", "maxLength": 60 },
+        "lastChatSenderIdx": { "type": "integer" },
+        "lastChatSenderName": { "type": "string", "maxLength": 40 },
+        "lastChatText": { "type": "string", "maxLength": 160 },
+        "lastChatIsEmoji": { "type": "boolean" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode", "hostUid", "mode", "gameMode", "betKind", "stakeAmount",
+        "playerCount", "status", "participantUids", "seats",
+        "stateTurn", "statePhase", "stateConsecutiveSixes", "statePassed",
+        "stateAllowAnyStart", "stateArena", "pieces0", "pieces1", "pieces2", "pieces3",
+        "kills", "rollCount", "lastChatId", "lastChatSenderIdx", "lastChatSenderName",
+        "lastChatText", "lastChatIsEmoji", "winnerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "MatchRoomClaim": {
+      "title": "MatchRoomClaim",
+      "description": "Single-use atomic settlement or cancellation refund ledger entry keyed by participant UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["win", "loss", "refund"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "kind", "amount", "createdAt"]
     }
   },
   "firestore": {
@@ -496,6 +584,14 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMarker" },
       "description": "Admin role documents."
+    },
+    "/matchRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MatchRoom" },
+      "description": "Real-time multiplayer rooms keyed by 6-char room code."
+    },
+    "/matchRooms/{roomId}/claims/{uid}": {
+      "schema": { "$ref": "#/entities/MatchRoomClaim" },
+      "description": "Immutable per-player settlement/refund receipt preventing double claims on a room."
     }
   }
 }

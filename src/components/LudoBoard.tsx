@@ -1,4 +1,5 @@
 import React from 'react';
+import survivalEmblemImg from '../assets/images/survival_mode_emblem_1797247874485.jpg';
 import { BoardThemeId, CaptureEvent, GoalEvent, LudoState, PieceStyleId } from '../types';
 import {
   CENTER_TRI,
@@ -49,18 +50,23 @@ export const PieceGraphic: React.FC<{
   const light = COL_LIGHT[colorIndex];
   const gradId = `pieceGrad-${colorIndex}`;
 
-  const renderBaseDisc = (strokeColor = '#ffffff', strokeW = 2.2) => (
-    <>
-      <circle r={15.2} fill="#090e1a" />
-      <circle r={14.5} fill={`url(#${gradId})`} stroke={strokeColor} strokeWidth={strokeW} />
-      <circle r={11.8} fill="none" stroke={dark} strokeOpacity={0.55} strokeWidth={1.1} />
-    </>
+  const renderThemedPiece = (innerArtwork: React.ReactNode) => (
+    <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
+      <circle r={16.2} fill="#050811" />
+      <circle r={15.3} fill={hex} />
+      <circle r={14.5} fill={`url(#${gradId})`} stroke={light} strokeWidth={1.7} />
+      <circle cx="0" cy="-12.4" r="1.05" fill="#ffffff" fillOpacity={0.85} />
+      <circle cx="12.4" cy="0" r="1.05" fill="#ffffff" fillOpacity={0.85} />
+      <circle cx="0" cy="12.4" r="1.05" fill="#ffffff" fillOpacity={0.85} />
+      <circle cx="-12.4" cy="0" r="1.05" fill="#ffffff" fillOpacity={0.85} />
+      <circle r={9.6} fill={dark} stroke="#ffffff" strokeWidth={1.7} />
+      <g transform="scale(0.72)">{innerArtwork}</g>
+    </g>
   );
 
   if (pieceStyle === 'arbolito') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.2)}
+    return renderThemedPiece(
+      <>
         <rect x="-2.2" y="7.2" width="4.4" height="4" rx="1" fill="#6b3e1b" />
         <path
           d="M 0 -11.5 L -7 -2.5 L -4 -2.5 L -9.5 3.5 L -5.5 3.5 L -11 8 L 11 8 L 5.5 3.5 L 9.5 3.5 L 4 -2.5 L 7 -2.5 Z"
@@ -85,28 +91,26 @@ export const PieceGraphic: React.FC<{
           stroke="#fff7d6"
           strokeWidth={0.6}
         />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'calabaza') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.2)}
+    return renderThemedPiece(
+      <>
         <path d="M -1.5 -8.5 L 1.5 -12.5 L 3.5 -11.5 L 1.5 -8 Z" fill="#15803d" />
         <ellipse cx="0" cy="1.5" rx="10.5" ry="8.5" fill="#f97316" stroke="#431407" strokeWidth="1.1" />
         <ellipse cx="0" cy="1.5" rx="5.5" ry="8.3" fill="none" stroke="#c2410c" strokeWidth="1" />
         <polygon points="-5,-2 -2,-2 -3.5,0.5" fill="#fef08a" />
         <polygon points="2,-2 5,-2 3.5,0.5" fill="#fef08a" />
         <path d="M -5 3.5 Q 0 7 5 3.5 L 3.5 5.2 L 1.5 4 L 0 5.5 L -1.5 4 L -3.5 5.2 Z" fill="#fef08a" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'corazon') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.2)}
+    return renderThemedPiece(
+      <>
         <circle r={11.5} fill="none" stroke="#fbcfe8" strokeWidth={1.1} strokeOpacity={0.85} />
         <path
           d="M 0 8.5 C -11 1.5 -10.5 -7.5 -4.5 -8.2 C -1.8 -8.5 0 -6.2 0 -4.8 C 0 -6.2 1.8 -8.5 4.5 -8.2 C 10.5 -7.5 11 1.5 0 8.5 Z"
@@ -116,14 +120,13 @@ export const PieceGraphic: React.FC<{
           strokeLinejoin="round"
         />
         <circle cx="-3.5" cy="-3.8" r="1.5" fill="#ffffff" fillOpacity={0.75} />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'rosa_madre') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.2)}
+    return renderThemedPiece(
+      <>
         <ellipse cx="-6.5" cy="5.5" rx="4.5" ry="2.5" fill="#16a34a" transform="rotate(-25 -6.5 5.5)" />
         <ellipse cx="6.5" cy="5.5" rx="4.5" ry="2.5" fill="#16a34a" transform="rotate(25 6.5 5.5)" />
         <circle cx="0" cy="-4.5" r="4.8" fill="#f472b6" stroke="#ffffff" strokeWidth="0.9" />
@@ -132,15 +135,14 @@ export const PieceGraphic: React.FC<{
         <circle cx="3" cy="4.2" r="4.5" fill="#ec4899" stroke="#ffffff" strokeWidth="0.9" />
         <circle cx="-3" cy="4.2" r="4.5" fill="#ec4899" stroke="#ffffff" strokeWidth="0.9" />
         <circle cx="0" cy="0.2" r="3.5" fill="#ffd166" stroke="#b45309" strokeWidth="0.7" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'corbata_padre') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffd166', 2.3)}
-        <circle r={11} fill="#0f172a" fillOpacity={0.85} />
+    return renderThemedPiece(
+      <>
+        <circle r={11} fill="#0f172a" fillOpacity={0.9} />
         <path
           d="M 0 -2.5 C -3 -5.5 -7.5 -4.5 -8 -1 C -6 -0.2 -3.5 -0.8 0 -1.5 C 3.5 -0.8 6 -0.2 8 -1 C 7.5 -4.5 3 -5.5 0 -2.5 Z"
           fill="#f8fafc"
@@ -148,41 +150,38 @@ export const PieceGraphic: React.FC<{
         <polygon points="-7.5,2 -1,5 -7.5,8" fill="#ffd166" />
         <polygon points="7.5,2 1,5 7.5,8" fill="#ffd166" />
         <circle cx="0" cy="5" r="2.2" fill="#f59e0b" stroke="#ffffff" strokeWidth="0.7" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'globo_nino') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.2)}
+    return renderThemedPiece(
+      <>
         <polygon points="-6,4 -9.5,8 -3.5,6.5" fill="#ff4d5e" stroke="#ffffff" strokeWidth="0.7" />
         <polygon points="6,4 9.5,8 3.5,6.5" fill="#ff4d5e" stroke="#ffffff" strokeWidth="0.7" />
         <path d="M 0 -11 C 5 -5 5 3 3.5 6.5 L -3.5 6.5 C -5 3 -5 -5 0 -11 Z" fill="#ffffff" stroke="#1e293b" strokeWidth="0.8" />
         <path d="M 0 -11 C 2.5 -7.5 3 -5 3.3 -4 L -3.3 -4 C -3 -5 -2.5 -7.5 0 -11 Z" fill="#ffd166" />
         <circle cx="0" cy="0" r="2.3" fill="#38bdf8" stroke="#0284c7" strokeWidth="0.7" />
         <polygon points="-2,6.5 2,6.5 0,10.5" fill="#f97316" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'copa_anonuevo') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffd166', 2.4)}
-        <circle r={10.5} fill="#090d16" fillOpacity={0.85} />
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#090d16" />
         <polygon points={starPoints(0, 0, 8.5, 3.2)} fill="#ffd166" />
         <circle cx="-6" cy="-5" r="1.4" fill="#ffffff" />
         <circle cx="6.5" cy="-4.5" r="1.2" fill="#fde047" />
         <circle cx="5" cy="6" r="1.4" fill="#ffffff" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'huevo_pascua') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.2)}
+    return renderThemedPiece(
+      <>
         <ellipse cx="-3.5" cy="-9" rx="2.3" ry="5" fill="#ffffff" stroke="#ec4899" strokeWidth="0.8" transform="rotate(-12 -3.5 -9)" />
         <ellipse cx="3.5" cy="-9" rx="2.3" ry="5" fill="#ffffff" stroke="#ec4899" strokeWidth="0.8" transform="rotate(12 3.5 -9)" />
         <ellipse cx="0" cy="1.8" rx="7.5" ry="9" fill="#fef08a" stroke="#ffffff" strokeWidth="1.2" />
@@ -190,79 +189,77 @@ export const PieceGraphic: React.FC<{
         <circle cx="0" cy="5.5" r="1.6" fill="#38bdf8" />
         <circle cx="-3.8" cy="-3.2" r="1.3" fill="#4ade80" />
         <circle cx="3.8" cy="-3.2" r="1.3" fill="#4ade80" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'escarapela') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffd166', 2.2)}
-        <circle r={10.5} fill="#dc2626" stroke="#ffffff" strokeWidth="1.2" />
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#dc2626" stroke="#ffffff" strokeWidth="1.2" />
         <circle r={6.8} fill="#ffffff" />
         <circle r={3.6} fill="#dc2626" />
         <circle r={1.8} fill="#ffd166" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'peon') {
     return (
       <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        <ellipse cx="0" cy="7.5" rx="13.2" ry="6.6" fill="#090e1a" />
-        <ellipse cx="0" cy="7.5" rx="12.5" ry="6" fill={dark} stroke="#ffffff" strokeWidth="2.1" />
+        <ellipse cx="0" cy="7.5" rx="13.6" ry="7" fill="#050811" />
+        <ellipse cx="0" cy="7.5" rx="12.8" ry="6.2" fill={dark} stroke="#ffffff" strokeWidth="2.2" />
         <path
-          d="M -8.5 6 L -4 -6 L 4 -6 L 8.5 6 Z"
+          d="M -8.8 6 L -4 -6.5 L 4 -6.5 L 8.8 6 Z"
           fill={`url(#${gradId})`}
           stroke="#ffffff"
-          strokeWidth="1.8"
+          strokeWidth="1.9"
           strokeLinejoin="round"
         />
-        <circle cx="0" cy="-8.5" r="6.2" fill={hex} stroke="#ffffff" strokeWidth="2" />
-        <circle cx="-1.8" cy="-10" r="2" fill="#ffffff" fillOpacity={0.75} />
+        <circle cx="0" cy="-8.8" r="6.4" fill={hex} stroke="#ffffff" strokeWidth="2.1" />
+        <circle cx="-1.8" cy="-10.3" r="2.1" fill="#ffffff" fillOpacity={0.78} />
       </g>
     );
   }
 
   if (pieceStyle === 'estrella') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffffff', 2.4)}
-        <circle r={11} fill="none" stroke="#ffd166" strokeWidth={1.3} strokeOpacity={0.9} />
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill={dark} />
         <polygon
-          points={starPoints(0, 0, 8.2, 3.6)}
+          points={starPoints(0, 0, 8.8, 3.8)}
           fill="#ffd166"
-          stroke="#78350f"
-          strokeWidth={0.7}
+          stroke="#ffffff"
+          strokeWidth={0.9}
         />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'corona') {
-    return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        {renderBaseDisc('#ffd166', 2.5)}
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill={dark} />
         <path
           d="M -7.5 4 L -8.5 -4.5 L -3.5 -0.5 L 0 -7 L 3.5 -0.5 L 8.5 -4.5 L 7.5 4 Z"
           fill="#ffd166"
-          stroke="#5c3d00"
-          strokeWidth={0.8}
+          stroke="#ffffff"
+          strokeWidth={0.9}
           strokeLinejoin="round"
         />
         <rect x="-7.5" y="4.5" width="15" height="2.4" rx="1" fill="#ffd166" />
-      </g>
+      </>
     );
   }
 
   if (pieceStyle === 'navidena') {
     return (
       <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-        <circle r={14.8} fill="#090e1a" />
-        <circle r={14} fill={`url(#${gradId})`} stroke="#ffffff" strokeWidth={2.3} />
+        <circle r={15.8} fill="#050811" />
+        <circle r={14.8} fill={`url(#${gradId})`} stroke="#ffffff" strokeWidth={2.4} />
         <rect
           x="-3.5"
-          y="-16"
+          y="-16.5"
           width="7"
           height="3.2"
           rx="1.2"
@@ -270,7 +267,7 @@ export const PieceGraphic: React.FC<{
           stroke="#7a5200"
           strokeWidth="0.7"
         />
-        <circle cx="0" cy="-17.4" r="1.8" fill="none" stroke="#ffd166" strokeWidth="1.3" />
+        <circle cx="0" cy="-18" r="1.8" fill="none" stroke="#ffd166" strokeWidth="1.3" />
         <path
           d="M -10.5 1.5 Q 0 6.5 10.5 1.5"
           fill="none"
@@ -278,19 +275,225 @@ export const PieceGraphic: React.FC<{
           strokeWidth={2}
           strokeLinecap="round"
         />
-        <circle cx="-4.2" cy="-4.2" r="3" fill="#ffffff" fillOpacity={0.55} />
+        <circle cx="-4.2" cy="-4.2" r="3" fill="#ffffff" fillOpacity={0.62} />
       </g>
+    );
+  }
+
+  if (pieceStyle === 'copa_mundial') {
+    return renderThemedPiece(
+      <>
+        <circle r={11.2} fill="#0f172a" />
+        <path
+          d="M -6 -7.5 H 6 L 4.5 -0.5 C 4 2.5 1.8 4 0 4.5 C -1.8 4 -4 2.5 -4.5 -0.5 Z"
+          fill="#ffd166"
+          stroke="#78350f"
+          strokeWidth={0.8}
+        />
+        <path d="M -6 -6 C -9.5 -6 -9.5 -1 -5.2 -1 M 6 -6 C 9.5 -6 9.5 -1 5.2 -1" fill="none" stroke="#fde047" strokeWidth={1.3} />
+        <rect x="-2" y="4.2" width="4" height="3.2" fill="#f59e0b" />
+        <rect x="-5" y="7.2" width="10" height="2.4" rx="1" fill="#ffd166" stroke="#78350f" strokeWidth={0.6} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'bandera_estrella') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#0b132b" />
+        <path d="M -8 5 Q -10 -1 -5 -6 M 8 5 Q 10 -1 5 -6" fill="none" stroke="#fde047" strokeWidth={1.6} strokeLinecap="round" />
+        <polygon points={starPoints(0, -0.5, 7, 3)} fill="#ffffff" stroke="#ffd166" strokeWidth={0.9} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'balon_futbol') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#ffffff" stroke="#0f172a" strokeWidth={1.2} />
+        <polygon points={starPoints(0, 0, 3.8, 3.5)} fill="#0f172a" />
+        <path
+          d="M 0 -3.8 V -10 M -3.6 -1.2 L -9.4 -3.2 M 3.6 -1.2 L 9.4 -3.2 M -2.3 3.1 L -6.2 8.2 M 2.3 3.1 L 6.2 8.2"
+          stroke="#0f172a"
+          strokeWidth={1.1}
+        />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'balon_basquet') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#f97316" stroke="#431407" strokeWidth={1.2} />
+        <line x1="-10" y1="0" x2="10" y2="0" stroke="#431407" strokeWidth={1.1} />
+        <line x1="0" y1="-10" x2="0" y2="10" stroke="#431407" strokeWidth={1.1} />
+        <path d="M -6.5 -7.5 Q -1.5 0 -6.5 7.5 M 6.5 -7.5 Q 1.5 0 6.5 7.5" fill="none" stroke="#431407" strokeWidth={1.1} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'balon_voley') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#fde047" stroke="#1e3a8a" strokeWidth={1.2} />
+        <path d="M -9.5 -3 Q 0 -7 9.5 -3 L 7 6 Q 0 1 -7 6 Z" fill="#2563eb" fillOpacity={0.85} />
+        <path d="M -5 8.5 Q 0 2 5 8.5" fill="#ffffff" />
+        <path d="M -9.5 -2 Q 0 2 9.5 -2 M 0 -10 V 10" fill="none" stroke="#ffffff" strokeWidth={1} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'raqueta_tenis') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#bef264" stroke="#365314" strokeWidth={1.2} />
+        <path d="M -6 -7.5 Q -1 0 -6 7.5 M 6 -7.5 Q 1 0 6 7.5" fill="none" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'esfera_ki') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#f97316" stroke="#fed7aa" strokeWidth={1.2} />
+        <circle cx="-3.5" cy="-3.5" r="2.2" fill="#ffffff" fillOpacity={0.6} />
+        <polygon points={starPoints(-3.2, -1.5, 2.2, 0.9)} fill="#dc2626" />
+        <polygon points={starPoints(3.2, -1.5, 2.2, 0.9)} fill="#dc2626" />
+        <polygon points={starPoints(-3.2, 3.8, 2.2, 0.9)} fill="#dc2626" />
+        <polygon points={starPoints(3.2, 3.8, 2.2, 0.9)} fill="#dc2626" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'shuriken') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#0f172a" />
+        <polygon
+          points="0,-10.5 3.1,-3.1 10.5,0 3.1,3.1 0,10.5 -3.1,3.1 -10.5,0 -3.1,-3.1"
+          fill="#e2e8f0"
+          stroke="#475569"
+          strokeWidth={1}
+          strokeLinejoin="round"
+        />
+        <circle r={3} fill="#0f172a" stroke="#ffd166" strokeWidth={1.2} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'sable_galaxia') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#020617" />
+        <line x1="-7" y1="7" x2="7" y2="-7" stroke="#38bdf8" strokeWidth={3} strokeLinecap="round" />
+        <line x1="-7" y1="7" x2="7" y2="-7" stroke="#ffffff" strokeWidth={1.2} strokeLinecap="round" />
+        <line x1="7" y1="7" x2="-7" y2="-7" stroke="#ef4444" strokeWidth={3} strokeLinecap="round" />
+        <line x1="7" y1="7" x2="-7" y2="-7" stroke="#ffffff" strokeWidth={1.2} strokeLinecap="round" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'escudo_hero') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.6} fill="#dc2626" />
+        <circle r={7.8} fill="#ffffff" />
+        <circle r={5.2} fill="#1d4ed8" />
+        <polygon points={starPoints(0, 0, 4.4, 1.8)} fill="#ffffff" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'sombrero_mago') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#1e1b4b" />
+        <path d="M 0 -10 L -7 4 H 7 Z" fill="#6d28d9" stroke="#e9d5ff" strokeWidth={0.9} strokeLinejoin="round" />
+        <ellipse cx="0" cy="4.5" rx="9.5" ry="2.6" fill="#4c1d95" stroke="#ffd166" strokeWidth={1} />
+        <polygon points={starPoints(0, -2, 2.8, 1.1)} fill="#ffd166" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'medalla_plata') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#1e293b" stroke="#cbd5e1" strokeWidth={1.2} />
+        <polygon points={starPoints(0, -1, 7.6, 3.2)} fill="#f8fafc" stroke="#94a3b8" strokeWidth={0.8} />
+        <path d="M -5 7 L 0 4 L 5 7" fill="none" stroke="#38bdf8" strokeWidth={1.8} strokeLinecap="round" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'guante_box') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#0f172a" />
+        <path
+          d="M -6 -2 C -7 -8 5 -9 7 -3 C 8 1 5 4 2 4 H -4 C -6 4 -7 1 -6 -2 Z"
+          fill="#dc2626"
+          stroke="#ffffff"
+          strokeWidth={1.1}
+        />
+        <circle cx="-5.5" cy="0.5" r="2.6" fill="#ef4444" stroke="#ffffff" strokeWidth={0.9} />
+        <rect x="-4.5" y="4" width="7.5" height="3.5" rx="1" fill="#ffd166" stroke="#78350f" strokeWidth={0.6} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'espada_pirata') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#0b132b" />
+        <line x1="-6.5" y1="6.5" x2="7.5" y2="-7.5" stroke="#e2e8f0" strokeWidth={2.8} strokeLinecap="round" />
+        <line x1="-2.5" y1="6.5" x2="-6.5" y2="2.5" stroke="#ffd166" strokeWidth={2.2} strokeLinecap="round" />
+        <circle cx="0" cy="-1.5" r="2.3" fill="#ffffff" fillOpacity={0.35} />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'katana') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#111827" />
+        <path d="M -7 7 Q -1 1 7.5 -7.5 L 6 -8.5 Q -2 -1 -8 5.8 Z" fill="#f8fafc" stroke="#94a3b8" strokeWidth={0.5} />
+        <rect x="-5.5" y="2.5" width="4.5" height="1.6" rx="0.6" fill="#ffd166" transform="rotate(45 -3.2 3.3)" />
+        <line x1="-7.5" y1="7.5" x2="-4" y2="4" stroke="#dc2626" strokeWidth={2.4} strokeLinecap="round" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'mascara_terror') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#18181b" />
+        <path d="M -6.5 -6 C -6.5 -9.5 6.5 -9.5 6.5 -6 L 5 6 C 3.5 9 -3.5 9 -5 6 Z" fill="#f8fafc" stroke="#dc2626" strokeWidth={1} />
+        <ellipse cx="-2.6" cy="-1.5" rx="1.6" ry="2.2" fill="#09090b" />
+        <ellipse cx="2.6" cy="-1.5" rx="1.6" ry="2.2" fill="#09090b" />
+        <ellipse cx="0" cy="4.2" rx="1.5" ry="2.8" fill="#09090b" />
+      </>
+    );
+  }
+
+  if (pieceStyle === 'sombrero_vaquero') {
+    return renderThemedPiece(
+      <>
+        <circle r={10.8} fill="#451a03" />
+        <path d="M -5 1 L -3.5 -6 L 0 -4.5 L 3.5 -6 L 5 1 Z" fill="#b45309" stroke="#fef3c7" strokeWidth={0.9} />
+        <ellipse cx="0" cy="2" rx="9.5" ry="2.6" fill="#92400e" stroke="#ffd166" strokeWidth={1.1} />
+        <rect x="-4.5" y="-0.6" width="9" height="1.6" fill="#ffd166" />
+      </>
     );
   }
 
   // Default: clasica (rich saturated enamel + dark rim + bright ring + crisp core)
   return (
     <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
-      <circle r={15.3} fill="#090e1a" />
-      <circle r={14.4} fill={`url(#${gradId})`} stroke="#ffffff" strokeWidth={2.3} />
-      <circle r={9.2} fill="none" stroke="#ffffff" strokeOpacity={0.55} strokeWidth={1.3} />
-      <circle r={5.2} fill={light} fillOpacity={0.75} stroke={dark} strokeOpacity={0.65} strokeWidth={0.9} />
-      <circle cx="-4.6" cy="-5.2" r="2.3" fill="#ffffff" fillOpacity={0.7} />
+      <circle r={15.8} fill="#050811" />
+      <circle r={14.9} fill={`url(#${gradId})`} stroke="#ffffff" strokeWidth={2.3} />
+      <circle r={9.6} fill="none" stroke="#ffffff" strokeOpacity={0.62} strokeWidth={1.4} />
+      <circle r={5.4} fill={light} fillOpacity={0.8} stroke={dark} strokeOpacity={0.7} strokeWidth={1} />
+      <circle cx="-4.6" cy="-5.2" r="2.3" fill="#ffffff" fillOpacity={0.75} />
     </g>
   );
 };
@@ -313,17 +516,17 @@ interface ThemePalette {
 
 const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
   navidad: {
-    outerWrap: 'from-[#c8102e] via-[#8e0c20] to-[#0f5132] ring-[#ffd166]/70',
-    innerBorder: 'bg-[#fffdf6] ring-[#d99b1e]/40',
-    boardFill: '#fffaf0',
-    cellFill: '#fffcf5',
-    cellStroke: '#dfd5ba',
-    starCellFill: '#fef3c7',
-    starCellStroke: '#e6b84d',
-    starIconColor: '#d99b1e',
-    quadInnerFill: '#fffdf8',
-    quadInnerStroke: '#e8d6a8',
-    quadFillOpacity: 0.25,
+    outerWrap: 'from-[#d61a3c] via-[#9e0b22] to-[#0c6b3f] ring-[#ffd166]/85',
+    innerBorder: 'bg-[#fffaf0] ring-[#d99b1e]/55',
+    boardFill: '#fff7e8',
+    cellFill: '#fffdf7',
+    cellStroke: '#d6c192',
+    starCellFill: '#fde68a',
+    starCellStroke: '#d97706',
+    starIconColor: '#b45309',
+    quadInnerFill: '#fffdf9',
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.94,
     centerCircleFill: '#06301f',
     centerCircleStroke: '#ffd166',
   },
@@ -338,7 +541,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     starIconColor: '#fef08a',
     quadInnerFill: '#180c2c',
     quadInnerStroke: '#fb923c',
-    quadFillOpacity: 0.34,
+    quadFillOpacity: 0.78,
     centerCircleFill: '#1e1b4b',
     centerCircleStroke: '#f97316',
   },
@@ -347,13 +550,13 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     innerBorder: 'bg-[#fff1f2] ring-[#f43f5e]/40',
     boardFill: '#fff1f2',
     cellFill: '#ffffff',
-    cellStroke: '#fecdd3',
+    cellStroke: '#fda4af',
     starCellFill: '#ffe4e6',
     starCellStroke: '#fb7185',
     starIconColor: '#e11d48',
     quadInnerFill: '#fff5f7',
-    quadInnerStroke: '#fda4af',
-    quadFillOpacity: 0.45,
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.88,
     centerCircleFill: '#9f1239',
     centerCircleStroke: '#fbcfe8',
   },
@@ -362,13 +565,13 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     innerBorder: 'bg-[#fdf2f8] ring-[#f472b6]/40',
     boardFill: '#fdf2f8',
     cellFill: '#ffffff',
-    cellStroke: '#fbcfe8',
+    cellStroke: '#f9a8d4',
     starCellFill: '#fef3c7',
     starCellStroke: '#f59e0b',
     starIconColor: '#db2777',
     quadInnerFill: '#ffffff',
     quadInnerStroke: '#f472b6',
-    quadFillOpacity: 0.36,
+    quadFillOpacity: 0.86,
     centerCircleFill: '#831843',
     centerCircleStroke: '#fde68a',
   },
@@ -383,7 +586,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     starIconColor: '#b45309',
     quadInnerFill: '#0f172a',
     quadInnerStroke: '#fbbf24',
-    quadFillOpacity: 0.85,
+    quadFillOpacity: 0.9,
     centerCircleFill: '#0f172a',
     centerCircleStroke: '#fbbf24',
   },
@@ -392,13 +595,13 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     innerBorder: 'bg-[#f0f9ff] ring-[#38bdf8]/45',
     boardFill: '#f0f9ff',
     cellFill: '#ffffff',
-    cellStroke: '#bae6fd',
+    cellStroke: '#7dd3fc',
     starCellFill: '#fef08a',
     starCellStroke: '#f59e0b',
     starIconColor: '#f97316',
     quadInnerFill: '#ffffff',
     quadInnerStroke: '#38bdf8',
-    quadFillOpacity: 0.82,
+    quadFillOpacity: 0.9,
     centerCircleFill: '#4f46e5',
     centerCircleStroke: '#fde047',
   },
@@ -407,13 +610,13 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     innerBorder: 'bg-[#111113] ring-[#fbbf24]/45',
     boardFill: '#09090b',
     cellFill: '#18181b',
-    cellStroke: '#a16207',
+    cellStroke: '#ca8a04',
     starCellFill: '#422006',
     starCellStroke: '#ffd166',
     starIconColor: '#ffd166',
     quadInnerFill: '#141417',
     quadInnerStroke: '#ffd166',
-    quadFillOpacity: 0.25,
+    quadFillOpacity: 0.72,
     centerCircleFill: '#18181b',
     centerCircleStroke: '#ffd166',
   },
@@ -518,7 +721,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     starIconColor: '#22d3ee',
     quadInnerFill: '#070d1f',
     quadInnerStroke: '#38bdf8',
-    quadFillOpacity: 0.28,
+    quadFillOpacity: 0.68,
     centerCircleFill: '#020617',
     centerCircleStroke: '#22d3ee',
   },
@@ -593,7 +796,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     starIconColor: '#fef08a',
     quadInnerFill: '#240905',
     quadInnerStroke: '#fb923c',
-    quadFillOpacity: 0.42,
+    quadFillOpacity: 0.78,
     centerCircleFill: '#450a0a',
     centerCircleStroke: '#fde047',
   },
@@ -608,7 +811,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     starIconColor: '#fde047',
     quadInnerFill: '#081236',
     quadInnerStroke: '#38bdf8',
-    quadFillOpacity: 0.4,
+    quadFillOpacity: 0.76,
     centerCircleFill: '#0c1a4b',
     centerCircleStroke: '#fde047',
   },
@@ -623,7 +826,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     starIconColor: '#ffd166',
     quadInnerFill: '#120e2e',
     quadInnerStroke: '#ffd166',
-    quadFillOpacity: 0.36,
+    quadFillOpacity: 0.74,
     centerCircleFill: '#1e1b4b',
     centerCircleStroke: '#ffd166',
   },
@@ -641,6 +844,516 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
     quadFillOpacity: 0.92,
     centerCircleFill: '#0f172a',
     centerCircleStroke: '#ffd166',
+  },
+  basquet: {
+    outerWrap: 'from-[#ea580c] via-[#9a3412] to-[#1c1917] ring-[#fdba74]/80',
+    innerBorder: 'bg-[#d97706] ring-[#7c2d12]/50',
+    boardFill: '#e08e45',
+    cellFill: '#f5cda7',
+    cellStroke: '#9a3412',
+    starCellFill: '#fed7aa',
+    starCellStroke: '#ea580c',
+    starIconColor: '#c2410c',
+    quadInnerFill: '#b45309',
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.85,
+    centerCircleFill: '#7c2d12',
+    centerCircleStroke: '#fed7aa',
+  },
+  voley: {
+    outerWrap: 'from-[#0284c7] via-[#0369a1] to-[#eab308] ring-[#fef08a]/85',
+    innerBorder: 'bg-[#fef3c7] ring-[#0284c7]/45',
+    boardFill: '#fef3c7',
+    cellFill: '#ffffff',
+    cellStroke: '#7dd3fc',
+    starCellFill: '#dbeafe',
+    starCellStroke: '#0284c7',
+    starIconColor: '#0369a1',
+    quadInnerFill: '#0ea5e9',
+    quadInnerStroke: '#fef08a',
+    quadFillOpacity: 0.86,
+    centerCircleFill: '#0369a1',
+    centerCircleStroke: '#fef08a',
+  },
+  tenis: {
+    outerWrap: 'from-[#15803d] via-[#166534] to-[#c2410c] ring-[#bef264]/85',
+    innerBorder: 'bg-[#166534] ring-[#bef264]/50',
+    boardFill: '#15803d',
+    cellFill: '#ecfccb',
+    cellStroke: '#166534',
+    starCellFill: '#d9f99d',
+    starCellStroke: '#65a30d',
+    starIconColor: '#4d7c0f',
+    quadInnerFill: '#14532d',
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.85,
+    centerCircleFill: '#365314',
+    centerCircleStroke: '#bef264',
+  },
+  mundial_oro: {
+    outerWrap: 'from-[#fbbf24] via-[#b45309] to-[#0f172a] ring-[#fef08a]/90',
+    innerBorder: 'bg-[#0b132b] ring-[#ffd166]/65',
+    boardFill: '#091124',
+    cellFill: '#172554',
+    cellStroke: '#d97706',
+    starCellFill: '#ffd166',
+    starCellStroke: '#fffbeb',
+    starIconColor: '#78350f',
+    quadInnerFill: '#111b36',
+    quadInnerStroke: '#ffd166',
+    quadFillOpacity: 0.82,
+    centerCircleFill: '#111b36',
+    centerCircleStroke: '#ffd166',
+  },
+  bandera_peru: {
+    outerWrap: 'from-[#dc2626] via-[#ffffff] to-[#dc2626] ring-[#ffd166]/85',
+    innerBorder: 'bg-[#fffbfb] ring-[#dc2626]/45',
+    boardFill: '#ffffff',
+    cellFill: '#fff5f5',
+    cellStroke: '#fca5a5',
+    starCellFill: '#fee2e2',
+    starCellStroke: '#dc2626',
+    starIconColor: '#b91c1c',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#dc2626',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#b91c1c',
+    centerCircleStroke: '#ffd166',
+  },
+  bandera_argentina: {
+    outerWrap: 'from-[#38bdf8] via-[#ffffff] to-[#38bdf8] ring-[#fbbf24]/85',
+    innerBorder: 'bg-[#f0f9ff] ring-[#38bdf8]/45',
+    boardFill: '#f0f9ff',
+    cellFill: '#ffffff',
+    cellStroke: '#7dd3fc',
+    starCellFill: '#fef3c7',
+    starCellStroke: '#f59e0b',
+    starIconColor: '#d97706',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#38bdf8',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#0284c7',
+    centerCircleStroke: '#fde047',
+  },
+  bandera_brasil: {
+    outerWrap: 'from-[#16a34a] via-[#eab308] to-[#1d4ed8] ring-[#fde047]/85',
+    innerBorder: 'bg-[#f0fdf4] ring-[#16a34a]/45',
+    boardFill: '#dcfce7',
+    cellFill: '#ffffff',
+    cellStroke: '#4ade80',
+    starCellFill: '#fef08a',
+    starCellStroke: '#16a34a',
+    starIconColor: '#15803d',
+    quadInnerFill: '#16a34a',
+    quadInnerStroke: '#fde047',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#1e3a8a',
+    centerCircleStroke: '#fde047',
+  },
+  bandera_espana: {
+    outerWrap: 'from-[#dc2626] via-[#facc15] to-[#b91c1c] ring-[#fde047]/85',
+    innerBorder: 'bg-[#fffbeb] ring-[#dc2626]/45',
+    boardFill: '#fef9c3',
+    cellFill: '#ffffff',
+    cellStroke: '#f59e0b',
+    starCellFill: '#fee2e2',
+    starCellStroke: '#dc2626',
+    starIconColor: '#b91c1c',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#dc2626',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#b91c1c',
+    centerCircleStroke: '#facc15',
+  },
+  bandera_mexico: {
+    outerWrap: 'from-[#15803d] via-[#ffffff] to-[#dc2626] ring-[#fde047]/80',
+    innerBorder: 'bg-[#f8fafc] ring-[#15803d]/45',
+    boardFill: '#f8fafc',
+    cellFill: '#ffffff',
+    cellStroke: '#86efac',
+    starCellFill: '#fee2e2',
+    starCellStroke: '#dc2626',
+    starIconColor: '#15803d',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#15803d',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#15803d',
+    centerCircleStroke: '#ffd166',
+  },
+  bandera_colombia: {
+    outerWrap: 'from-[#facc15] via-[#1d4ed8] to-[#dc2626] ring-[#fef08a]/85',
+    innerBorder: 'bg-[#fefce8] ring-[#2563eb]/40',
+    boardFill: '#fefce8',
+    cellFill: '#ffffff',
+    cellStroke: '#93c5fd',
+    starCellFill: '#fef08a',
+    starCellStroke: '#1d4ed8',
+    starIconColor: '#dc2626',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#1d4ed8',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#1d4ed8',
+    centerCircleStroke: '#facc15',
+  },
+  bandera_japon: {
+    outerWrap: 'from-[#ffffff] via-[#fee2e2] to-[#dc2626] ring-[#f43f5e]/75',
+    innerBorder: 'bg-[#ffffff] ring-[#e11d48]/35',
+    boardFill: '#fffafa',
+    cellFill: '#ffffff',
+    cellStroke: '#fecdd3',
+    starCellFill: '#ffe4e6',
+    starCellStroke: '#e11d48',
+    starIconColor: '#be123c',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#e11d48',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#dc2626',
+    centerCircleStroke: '#ffffff',
+  },
+  bandera_francia: {
+    outerWrap: 'from-[#1d4ed8] via-[#ffffff] to-[#dc2626] ring-[#93c5fd]/80',
+    innerBorder: 'bg-[#f8fafc] ring-[#1d4ed8]/35',
+    boardFill: '#f1f5f9',
+    cellFill: '#ffffff',
+    cellStroke: '#cbd5e1',
+    starCellFill: '#dbeafe',
+    starCellStroke: '#1d4ed8',
+    starIconColor: '#dc2626',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#1d4ed8',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#1e3a8a',
+    centerCircleStroke: '#ffffff',
+  },
+  bandera_alemania: {
+    outerWrap: 'from-[#111827] via-[#dc2626] to-[#facc15] ring-[#fde047]/80',
+    innerBorder: 'bg-[#18181b] ring-[#facc15]/45',
+    boardFill: '#111113',
+    cellFill: '#27272a',
+    cellStroke: '#ef4444',
+    starCellFill: '#facc15',
+    starCellStroke: '#111827',
+    starIconColor: '#991b1b',
+    quadInnerFill: '#18181b',
+    quadInnerStroke: '#facc15',
+    quadFillOpacity: 0.82,
+    centerCircleFill: '#111827',
+    centerCircleStroke: '#facc15',
+  },
+  bandera_italia: {
+    outerWrap: 'from-[#16a34a] via-[#ffffff] to-[#dc2626] ring-[#bbf7d0]/85',
+    innerBorder: 'bg-[#f8fafc] ring-[#16a34a]/40',
+    boardFill: '#f8fafc',
+    cellFill: '#ffffff',
+    cellStroke: '#bbf7d0',
+    starCellFill: '#dcfce7',
+    starCellStroke: '#16a34a',
+    starIconColor: '#dc2626',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#16a34a',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#16a34a',
+    centerCircleStroke: '#ffffff',
+  },
+  bandera_eeuu: {
+    outerWrap: 'from-[#1e3a8a] via-[#dc2626] to-[#0f172a] ring-[#ffffff]/80',
+    innerBorder: 'bg-[#0f172a] ring-[#ef4444]/45',
+    boardFill: '#0f172a',
+    cellFill: '#f8fafc',
+    cellStroke: '#dc2626',
+    starCellFill: '#1e3a8a',
+    starCellStroke: '#ffffff',
+    starIconColor: '#ffffff',
+    quadInnerFill: '#172554',
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.82,
+    centerCircleFill: '#1e3a8a',
+    centerCircleStroke: '#ffffff',
+  },
+  anime_ki: {
+    outerWrap: 'from-[#f97316] via-[#facc15] to-[#1e1b4b] ring-[#fde047]/90',
+    innerBorder: 'bg-[#1c1008] ring-[#fb923c]/55',
+    boardFill: '#1f1005',
+    cellFill: '#fff7ed',
+    cellStroke: '#fb923c',
+    starCellFill: '#facc15',
+    starCellStroke: '#ea580c',
+    starIconColor: '#dc2626',
+    quadInnerFill: '#2b1407',
+    quadInnerStroke: '#facc15',
+    quadFillOpacity: 0.82,
+    centerCircleFill: '#7c2d12',
+    centerCircleStroke: '#fde047',
+  },
+  anime_ninja: {
+    outerWrap: 'from-[#991b1b] via-[#111827] to-[#09090b] ring-[#ef4444]/85',
+    innerBorder: 'bg-[#09090b] ring-[#ef4444]/50',
+    boardFill: '#09090b',
+    cellFill: '#1f191a',
+    cellStroke: '#dc2626',
+    starCellFill: '#7f1d1d',
+    starCellStroke: '#fca5a5',
+    starIconColor: '#ffffff',
+    quadInnerFill: '#141416',
+    quadInnerStroke: '#ef4444',
+    quadFillOpacity: 0.78,
+    centerCircleFill: '#7f1d1d',
+    centerCircleStroke: '#e2e8f0',
+  },
+  anime_mecha: {
+    outerWrap: 'from-[#6d28d9] via-[#1e1b4b] to-[#22c55e] ring-[#4ade80]/85',
+    innerBorder: 'bg-[#0d071c] ring-[#4ade80]/55',
+    boardFill: '#0d071c',
+    cellFill: '#1b1138',
+    cellStroke: '#4ade80',
+    starCellFill: '#2e1065',
+    starCellStroke: '#4ade80',
+    starIconColor: '#4ade80',
+    quadInnerFill: '#130b29',
+    quadInnerStroke: '#4ade80',
+    quadFillOpacity: 0.78,
+    centerCircleFill: '#2e1065',
+    centerCircleStroke: '#4ade80',
+  },
+  peli_galaxia: {
+    outerWrap: 'from-[#0284c7] via-[#020617] to-[#dc2626] ring-[#38bdf8]/85',
+    innerBorder: 'bg-[#020617] ring-[#38bdf8]/45',
+    boardFill: '#020617',
+    cellFill: '#0f172a',
+    cellStroke: '#38bdf8',
+    starCellFill: '#1e293b',
+    starCellStroke: '#f87171',
+    starIconColor: '#38bdf8',
+    quadInnerFill: '#080e1f',
+    quadInnerStroke: '#38bdf8',
+    quadFillOpacity: 0.76,
+    centerCircleFill: '#020617',
+    centerCircleStroke: '#38bdf8',
+  },
+  peli_super: {
+    outerWrap: 'from-[#dc2626] via-[#1d4ed8] to-[#0f172a] ring-[#facc15]/85',
+    innerBorder: 'bg-[#0f172a] ring-[#facc15]/50',
+    boardFill: '#0f172a',
+    cellFill: '#1e293b',
+    cellStroke: '#3b82f6',
+    starCellFill: '#dc2626',
+    starCellStroke: '#facc15',
+    starIconColor: '#ffffff',
+    quadInnerFill: '#172554',
+    quadInnerStroke: '#facc15',
+    quadFillOpacity: 0.8,
+    centerCircleFill: '#dc2626',
+    centerCircleStroke: '#facc15',
+  },
+  peli_magia: {
+    outerWrap: 'from-[#581c87] via-[#311042] to-[#0f0720] ring-[#ffd166]/85',
+    innerBorder: 'bg-[#120826] ring-[#ffd166]/50',
+    boardFill: '#120826',
+    cellFill: '#241247',
+    cellStroke: '#a855f7',
+    starCellFill: '#3b0764',
+    starCellStroke: '#ffd166',
+    starIconColor: '#ffd166',
+    quadInnerFill: '#1a0c36',
+    quadInnerStroke: '#ffd166',
+    quadFillOpacity: 0.78,
+    centerCircleFill: '#3b0764',
+    centerCircleStroke: '#ffd166',
+  },
+  peli_cine: {
+    outerWrap: 'from-[#991b1b] via-[#450a0a] to-[#09090b] ring-[#ffd166]/85',
+    innerBorder: 'bg-[#180707] ring-[#ffd166]/55',
+    boardFill: '#1c0808',
+    cellFill: '#fffbeb',
+    cellStroke: '#b91c1c',
+    starCellFill: '#ffd166',
+    starCellStroke: '#7f1d1d',
+    starIconColor: '#7f1d1d',
+    quadInnerFill: '#2a0b0b',
+    quadInnerStroke: '#ffd166',
+    quadFillOpacity: 0.8,
+    centerCircleFill: '#450a0a',
+    centerCircleStroke: '#ffd166',
+  },
+  boxeo: {
+    outerWrap: 'from-[#dc2626] via-[#0f172a] to-[#1d4ed8] ring-[#fbbf24]/85',
+    innerBorder: 'bg-[#0b1222] ring-[#ef4444]/55',
+    boardFill: '#0b1222',
+    cellFill: '#1e293b',
+    cellStroke: '#475569',
+    starCellFill: '#dc2626',
+    starCellStroke: '#ffd166',
+    starIconColor: '#ffd166',
+    quadInnerFill: '#111827',
+    quadInnerStroke: '#fbbf24',
+    quadFillOpacity: 0.8,
+    centerCircleFill: '#7f1d1d',
+    centerCircleStroke: '#ffd166',
+  },
+  natacion: {
+    outerWrap: 'from-[#06b6d4] via-[#0284c7] to-[#0369a1] ring-[#bae6fd]/85',
+    innerBorder: 'bg-[#e0f2fe] ring-[#38bdf8]/45',
+    boardFill: '#e0f2fe',
+    cellFill: '#ffffff',
+    cellStroke: '#7dd3fc',
+    starCellFill: '#bae6fd',
+    starCellStroke: '#0284c7',
+    starIconColor: '#0369a1',
+    quadInnerFill: '#0284c7',
+    quadInnerStroke: '#ffffff',
+    quadFillOpacity: 0.85,
+    centerCircleFill: '#0369a1',
+    centerCircleStroke: '#e0f2fe',
+  },
+  ciclismo: {
+    outerWrap: 'from-[#16a34a] via-[#eab308] to-[#0f172a] ring-[#fde047]/85',
+    innerBorder: 'bg-[#f8fafc] ring-[#eab308]/45',
+    boardFill: '#f1f5f9',
+    cellFill: '#ffffff',
+    cellStroke: '#94a3b8',
+    starCellFill: '#fef08a',
+    starCellStroke: '#ca8a04',
+    starIconColor: '#a16207',
+    quadInnerFill: '#334155',
+    quadInnerStroke: '#fde047',
+    quadFillOpacity: 0.86,
+    centerCircleFill: '#1e293b',
+    centerCircleStroke: '#fde047',
+  },
+  mundial_plata: {
+    outerWrap: 'from-[#e2e8f0] via-[#475569] to-[#0f172a] ring-[#cbd5e1]/90',
+    innerBorder: 'bg-[#0f172a] ring-[#94a3b8]/60',
+    boardFill: '#0f172a',
+    cellFill: '#1e293b',
+    cellStroke: '#64748b',
+    starCellFill: '#cbd5e1',
+    starCellStroke: '#f8fafc',
+    starIconColor: '#0f172a',
+    quadInnerFill: '#162033',
+    quadInnerStroke: '#cbd5e1',
+    quadFillOpacity: 0.8,
+    centerCircleFill: '#1e293b',
+    centerCircleStroke: '#f8fafc',
+  },
+  bandera_chile: {
+    outerWrap: 'from-[#1d4ed8] via-[#ffffff] to-[#dc2626] ring-[#ffffff]/85',
+    innerBorder: 'bg-[#f8fafc] ring-[#1d4ed8]/40',
+    boardFill: '#f8fafc',
+    cellFill: '#ffffff',
+    cellStroke: '#93c5fd',
+    starCellFill: '#dbeafe',
+    starCellStroke: '#1d4ed8',
+    starIconColor: '#dc2626',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#1d4ed8',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#1e3a8a',
+    centerCircleStroke: '#ffffff',
+  },
+  bandera_ecuador: {
+    outerWrap: 'from-[#facc15] via-[#1d4ed8] to-[#dc2626] ring-[#fde047]/85',
+    innerBorder: 'bg-[#fefce8] ring-[#eab308]/45',
+    boardFill: '#fefce8',
+    cellFill: '#ffffff',
+    cellStroke: '#fde047',
+    starCellFill: '#fef08a',
+    starCellStroke: '#1d4ed8',
+    starIconColor: '#dc2626',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#eab308',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#1d4ed8',
+    centerCircleStroke: '#facc15',
+  },
+  bandera_uruguay: {
+    outerWrap: 'from-[#0284c7] via-[#ffffff] to-[#0284c7] ring-[#fde047]/85',
+    innerBorder: 'bg-[#f0f9ff] ring-[#0284c7]/40',
+    boardFill: '#f0f9ff',
+    cellFill: '#ffffff',
+    cellStroke: '#7dd3fc',
+    starCellFill: '#fef3c7',
+    starCellStroke: '#f59e0b',
+    starIconColor: '#d97706',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#0284c7',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#0284c7',
+    centerCircleStroke: '#fde047',
+  },
+  bandera_corea: {
+    outerWrap: 'from-[#ffffff] via-[#dc2626] to-[#1d4ed8] ring-[#93c5fd]/85',
+    innerBorder: 'bg-[#f8fafc] ring-[#0f172a]/35',
+    boardFill: '#ffffff',
+    cellFill: '#f8fafc',
+    cellStroke: '#cbd5e1',
+    starCellFill: '#fee2e2',
+    starCellStroke: '#dc2626',
+    starIconColor: '#1d4ed8',
+    quadInnerFill: '#ffffff',
+    quadInnerStroke: '#1e293b',
+    quadFillOpacity: 0.9,
+    centerCircleFill: '#dc2626',
+    centerCircleStroke: '#1d4ed8',
+  },
+  anime_pirata: {
+    outerWrap: 'from-[#dc2626] via-[#0c4a6e] to-[#090d16] ring-[#ffd166]/85',
+    innerBorder: 'bg-[#091526] ring-[#ffd166]/50',
+    boardFill: '#081324',
+    cellFill: '#132744',
+    cellStroke: '#38bdf8',
+    starCellFill: '#ffd166',
+    starCellStroke: '#dc2626',
+    starIconColor: '#7f1d1d',
+    quadInnerFill: '#0f1d33',
+    quadInnerStroke: '#ffd166',
+    quadFillOpacity: 0.8,
+    centerCircleFill: '#7f1d1d',
+    centerCircleStroke: '#ffd166',
+  },
+  anime_samurai: {
+    outerWrap: 'from-[#991b1b] via-[#1c1917] to-[#f472b6] ring-[#fda4af]/85',
+    innerBorder: 'bg-[#171214] ring-[#ef4444]/45',
+    boardFill: '#171113',
+    cellFill: '#291d21',
+    cellStroke: '#dc2626',
+    starCellFill: '#fbcfe8',
+    starCellStroke: '#be123c',
+    starIconColor: '#9f1239',
+    quadInnerFill: '#1f1518',
+    quadInnerStroke: '#fda4af',
+    quadFillOpacity: 0.8,
+    centerCircleFill: '#881337',
+    centerCircleStroke: '#fbcfe8',
+  },
+  peli_terror: {
+    outerWrap: 'from-[#18181b] via-[#7f1d1d] to-[#09090b] ring-[#ef4444]/85',
+    innerBorder: 'bg-[#09090b] ring-[#dc2626]/55',
+    boardFill: '#09090b',
+    cellFill: '#18181b',
+    cellStroke: '#7f1d1d',
+    starCellFill: '#991b1b',
+    starCellStroke: '#fca5a5',
+    starIconColor: '#f8fafc',
+    quadInnerFill: '#12080a',
+    quadInnerStroke: '#dc2626',
+    quadFillOpacity: 0.78,
+    centerCircleFill: '#450a0a',
+    centerCircleStroke: '#ef4444',
+  },
+  peli_western: {
+    outerWrap: 'from-[#b45309] via-[#78350f] to-[#451a03] ring-[#fde68a]/80',
+    innerBorder: 'bg-[#fef3c7] ring-[#92400e]/45',
+    boardFill: '#fde68a',
+    cellFill: '#fffbeb',
+    cellStroke: '#b45309',
+    starCellFill: '#fcd34d',
+    starCellStroke: '#78350f',
+    starIconColor: '#78350f',
+    quadInnerFill: '#92400e',
+    quadInnerStroke: '#fef3c7',
+    quadFillOpacity: 0.88,
+    centerCircleFill: '#78350f',
+    centerCircleStroke: '#fde68a',
   },
 };
 
@@ -661,20 +1374,20 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
   const cfg = getArenaConfig(state);
   const isKillArena = cfg.isKill;
   const cell = isKillArena ? 50 : 40;
-  const viewSize = isKillArena ? 550 : 600;
+  const viewSize = isKillArena ? 450 : 600;
   const quadList = isKillArena ? KILL_QUAD : QUAD;
-  const quadOuterSize = isKillArena ? 194 : 234;
-  const quadInnerOffset = isKillArena ? 18 : 22;
-  const quadInnerSize = isKillArena ? 164 : 196;
-  const quadHalf = isKillArena ? 100 : 120;
-  const circleR = isKillArena ? 78 : 95;
-  const circleInnerR = isKillArena ? 68 : 84;
+  const quadOuterSize = isKillArena ? 144 : 234;
+  const quadInnerOffset = isKillArena ? 18 : 26;
+  const quadInnerSize = isKillArena ? 114 : 188;
+  const quadHalf = isKillArena ? 75 : 120;
+  const circleR = isKillArena ? 58 : 95;
+  const circleInnerR = isKillArena ? 50 : 84;
   const centerTriangles = isKillArena ? KILL_CENTER_TRI : CENTER_TRI;
-  const centerBoxPos = isKillArena ? 200 : 240;
+  const centerBoxPos = isKillArena ? 150 : 240;
   const centerBoxSize = isKillArena ? 150 : 120;
   const centerMid = viewSize / 2;
   const cellRectSize = cell - 4;
-  const basePieceScale = isKillArena ? 1.14 : 1;
+  const basePieceScale = isKillArena ? 1.05 : 1;
 
   const legal =
     canInteract && state.phase === 'move' ? new Set(legalMoves(state)) : new Set<number>();
@@ -746,7 +1459,22 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
     boardTheme === 'ano_nuevo' ||
     boardTheme === 'fuego_infernal' ||
     boardTheme === 'tormenta_rayo' ||
-    boardTheme === 'galaxia_oro';
+    boardTheme === 'galaxia_oro' ||
+    boardTheme === 'mundial_oro' ||
+    boardTheme === 'mundial_plata' ||
+    boardTheme === 'bandera_alemania' ||
+    boardTheme === 'bandera_eeuu' ||
+    boardTheme === 'anime_ki' ||
+    boardTheme === 'anime_ninja' ||
+    boardTheme === 'anime_mecha' ||
+    boardTheme === 'anime_pirata' ||
+    boardTheme === 'anime_samurai' ||
+    boardTheme === 'peli_galaxia' ||
+    boardTheme === 'peli_super' ||
+    boardTheme === 'peli_magia' ||
+    boardTheme === 'peli_cine' ||
+    boardTheme === 'peli_terror' ||
+    boardTheme === 'boxeo';
 
   return (
     <div
@@ -841,6 +1569,18 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
               <rect width="12" height="24" fill="#16a34a" fillOpacity="0.28" />
               <rect x="12" width="12" height="24" fill="#15803d" fillOpacity="0.28" />
             </pattern>
+            <pattern id="basketParquet" width="36" height="18" patternUnits="userSpaceOnUse">
+              <rect width="18" height="9" fill="#c2410c" fillOpacity="0.2" />
+              <rect x="18" y="9" width="18" height="9" fill="#9a3412" fillOpacity="0.2" />
+            </pattern>
+            <pattern id="sakuraDots" width="36" height="36" patternUnits="userSpaceOnUse">
+              <circle cx="9" cy="12" r="2.2" fill="#f472b6" fillOpacity="0.3" />
+              <circle cx="28" cy="26" r="1.8" fill="#fb7185" fillOpacity="0.25" />
+            </pattern>
+            <pattern id="animeSpeed" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+              <line x1="0" y1="6" x2="28" y2="6" stroke="#facc15" strokeOpacity="0.18" strokeWidth="1.5" />
+              <line x1="0" y1="20" x2="28" y2="20" stroke="#fb923c" strokeOpacity="0.16" strokeWidth="1" />
+            </pattern>
             <filter id="pieceShadow" x="-40%" y="-40%" width="180%" height="180%">
               <feDropShadow dx="0" dy="2.8" stdDeviation="2.2" floodColor="#000" floodOpacity="0.62" />
             </filter>
@@ -848,31 +1588,40 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
 
           {/* Base Board */}
           <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill={theme.boardFill} />
-          {boardTheme === 'estadio' && (
+          {(boardTheme === 'estadio' || boardTheme === 'tenis') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#stadiumTurf)" />
+          )}
+          {boardTheme === 'basquet' && (
+            <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#basketParquet)" />
+          )}
+          {(boardTheme === 'bandera_japon' || boardTheme === 'anime_samurai') && (
+            <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#sakuraDots)" />
+          )}
+          {boardTheme === 'anime_ki' && (
+            <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#animeSpeed)" />
           )}
           {boardTheme === 'navidad' && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#candyStripe)" />
           )}
-          {boardTheme === 'madera' && (
+          {(boardTheme === 'madera' || boardTheme === 'peli_western') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#woodGrain)" />
           )}
           {boardTheme === 'frostvale' && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#frostSnow)" />
           )}
-          {boardTheme === 'oceano' && (
+          {(boardTheme === 'oceano' || boardTheme === 'voley' || boardTheme === 'natacion' || boardTheme === 'anime_pirata') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#oceanWaves)" />
           )}
-          {(boardTheme === 'neon' || boardTheme === 'halloween' || boardTheme === 'tormenta_rayo') && (
+          {(boardTheme === 'neon' || boardTheme === 'halloween' || boardTheme === 'tormenta_rayo' || boardTheme === 'anime_mecha' || boardTheme === 'boxeo') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#neonGrid)" />
           )}
-          {boardTheme === 'fuego_infernal' && (
+          {(boardTheme === 'fuego_infernal' || boardTheme === 'peli_terror') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#lavaCracks)" />
           )}
           {(boardTheme === 'dia_nino' || boardTheme === 'pascua') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#confettiDots)" />
           )}
-          {(boardTheme === 'ano_nuevo' || boardTheme === 'galaxia_oro') && (
+          {(boardTheme === 'ano_nuevo' || boardTheme === 'galaxia_oro' || boardTheme === 'mundial_oro' || boardTheme === 'mundial_plata' || boardTheme === 'peli_galaxia' || boardTheme === 'peli_magia') && (
             <rect x="0" y="0" width={viewSize} height={viewSize} rx="16" fill="url(#goldStars)" />
           )}
           {(boardTheme === 'san_valentin' || boardTheme === 'dia_madre') && (
@@ -1523,17 +2272,348 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                       fill="#0f172a"
                     />
                   </>
+                ) : boardTheme === 'basquet' ? (
+                  <>
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={16}
+                      fill="#d97706"
+                      stroke="#ffffff"
+                      strokeWidth={2.2}
+                    />
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={16}
+                      fill="url(#basketParquet)"
+                    />
+                    <circle cx={centerX} cy={centerY} r={24} fill="none" stroke="#ffffff" strokeOpacity={0.75} strokeWidth={1.8} />
+                    <circle cx={centerX} cy={centerY} r={11} fill="#f97316" stroke="#431407" strokeWidth={1.4} />
+                  </>
+                ) : boardTheme === 'voley' ? (
+                  <>
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={16}
+                      fill="#0284c7"
+                      stroke="#fef08a"
+                      strokeWidth={2.2}
+                    />
+                    <line
+                      x1={qx * cell + quadInnerOffset}
+                      y1={centerY}
+                      x2={qx * cell + quadInnerOffset + quadInnerSize}
+                      y2={centerY}
+                      stroke="#ffffff"
+                      strokeDasharray="5 3"
+                      strokeWidth={2.2}
+                    />
+                    <circle cx={centerX} cy={centerY} r={11} fill="#fde047" stroke="#1e3a8a" strokeWidth={1.4} />
+                  </>
+                ) : boardTheme === 'tenis' ? (
+                  <>
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={14}
+                      fill="#15803d"
+                      stroke="#ffffff"
+                      strokeWidth={2.2}
+                    />
+                    <rect
+                      x={qx * cell + quadInnerOffset + 12}
+                      y={qy * cell + quadInnerOffset + 12}
+                      width={quadInnerSize - 24}
+                      height={quadInnerSize - 24}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity={0.75}
+                      strokeWidth={1.5}
+                    />
+                    <line x1={centerX} y1={qy * cell + quadInnerOffset} x2={centerX} y2={qy * cell + quadInnerOffset + quadInnerSize} stroke="#ffffff" strokeOpacity={0.65} strokeWidth={1.4} />
+                    <circle cx={centerX} cy={centerY} r={9.5} fill="#bef264" stroke="#365314" strokeWidth={1.3} />
+                  </>
+                ) : boardTheme === 'mundial_oro' ? (
+                  <>
+                    <circle cx={centerX} cy={centerY} r={circleR} fill="#0f172a" stroke="#ffd166" strokeWidth={2.8} />
+                    <circle cx={centerX} cy={centerY} r={circleInnerR} fill="none" stroke="#fde047" strokeDasharray="6 4" strokeWidth={1.4} className="anim-neon" />
+                    <path d={`M ${centerX - 10} ${centerY - 12} H ${centerX + 10} L ${centerX + 7} ${centerY + 1} C ${centerX + 5} ${centerY + 6} ${centerX} ${centerY + 8} ${centerX} ${centerY + 8} C ${centerX} ${centerY + 8} ${centerX - 5} ${centerY + 6} ${centerX - 7} ${centerY + 1} Z`} fill="#ffd166" />
+                    <rect x={centerX - 6} y={centerY + 8} width={12} height={4} rx={1} fill="#f59e0b" />
+                  </>
+                ) : boardTheme === 'bandera_peru' ||
+                  boardTheme === 'bandera_argentina' ||
+                  boardTheme === 'bandera_brasil' ||
+                  boardTheme === 'bandera_espana' ||
+                  boardTheme === 'bandera_mexico' ||
+                  boardTheme === 'bandera_colombia' ||
+                  boardTheme === 'bandera_japon' ||
+                  boardTheme === 'bandera_francia' ||
+                  boardTheme === 'bandera_alemania' ||
+                  boardTheme === 'bandera_italia' ||
+                  boardTheme === 'bandera_eeuu' ? (
+                  (() => {
+                    const ix = qx * cell + quadInnerOffset;
+                    const iy = qy * cell + quadInnerOffset;
+                    const w = quadInnerSize;
+                    const h = quadInnerSize;
+                    return (
+                      <>
+                        <rect x={ix} y={iy} width={w} height={h} rx={16} fill="#ffffff" stroke={theme.quadInnerStroke} strokeWidth={2.2} />
+                        {boardTheme === 'bandera_peru' && (
+                          <>
+                            <rect x={ix} y={iy} width={w / 3} height={h} rx={10} fill="#dc2626" fillOpacity={0.85} />
+                            <rect x={ix + (w * 2) / 3} y={iy} width={w / 3} height={h} rx={10} fill="#dc2626" fillOpacity={0.85} />
+                            <circle cx={centerX} cy={centerY} r={12} fill="#fbbf24" fillOpacity={0.8} />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_argentina' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h / 3} rx={10} fill="#38bdf8" fillOpacity={0.85} />
+                            <rect x={ix} y={iy + (h * 2) / 3} width={w} height={h / 3} rx={10} fill="#38bdf8" fillOpacity={0.85} />
+                            <circle cx={centerX} cy={centerY} r={11} fill="#fbbf24" />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_brasil' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h} rx={14} fill="#16a34a" fillOpacity={0.9} />
+                            <polygon points={`${centerX},${iy + 16} ${ix + w - 16},${centerY} ${centerX},${iy + h - 16} ${ix + 16},${centerY}`} fill="#facc15" />
+                            <circle cx={centerX} cy={centerY} r={20} fill="#1d4ed8" />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_espana' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h * 0.27} rx={8} fill="#dc2626" />
+                            <rect x={ix} y={iy + h * 0.27} width={w} height={h * 0.46} fill="#facc15" />
+                            <rect x={ix} y={iy + h * 0.73} width={w} height={h * 0.27} rx={8} fill="#dc2626" />
+                          </>
+                        )}
+                        {(boardTheme === 'bandera_mexico' || boardTheme === 'bandera_italia') && (
+                          <>
+                            <rect x={ix} y={iy} width={w / 3} height={h} rx={10} fill="#16a34a" fillOpacity={0.88} />
+                            <rect x={ix + (w * 2) / 3} y={iy} width={w / 3} height={h} rx={10} fill="#dc2626" fillOpacity={0.88} />
+                            {boardTheme === 'bandera_mexico' && (
+                              <circle cx={centerX} cy={centerY} r={11} fill="#b45309" fillOpacity={0.75} />
+                            )}
+                          </>
+                        )}
+                        {boardTheme === 'bandera_colombia' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h * 0.5} rx={8} fill="#facc15" />
+                            <rect x={ix} y={iy + h * 0.5} width={w} height={h * 0.25} fill="#1d4ed8" />
+                            <rect x={ix} y={iy + h * 0.75} width={w} height={h * 0.25} rx={8} fill="#dc2626" />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_japon' && (
+                          <circle cx={centerX} cy={centerY} r={24} fill="#dc2626" fillOpacity={0.9} />
+                        )}
+                        {boardTheme === 'bandera_francia' && (
+                          <>
+                            <rect x={ix} y={iy} width={w / 3} height={h} rx={10} fill="#1d4ed8" fillOpacity={0.88} />
+                            <rect x={ix + (w * 2) / 3} y={iy} width={w / 3} height={h} rx={10} fill="#dc2626" fillOpacity={0.88} />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_alemania' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h / 3} rx={8} fill="#18181b" />
+                            <rect x={ix} y={iy + h / 3} width={w} height={h / 3} fill="#dc2626" />
+                            <rect x={ix} y={iy + (h * 2) / 3} width={w} height={h / 3} rx={8} fill="#facc15" />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_eeuu' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h} rx={14} fill="#ffffff" />
+                            {[0, 2, 4, 6].map((idx) => (
+                              <rect key={idx} x={ix} y={iy + (idx * h) / 7} width={w} height={h / 7} fill="#dc2626" />
+                            ))}
+                            <rect x={ix} y={iy} width={w * 0.48} height={h * 0.52} rx={8} fill="#1e3a8a" />
+                            <polygon points={starPoints(ix + w * 0.24, iy + h * 0.26, 9, 3.8)} fill="#ffffff" />
+                          </>
+                        )}
+                      </>
+                    );
+                  })()
+                ) : boardTheme === 'anime_ki' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={22} fill={theme.quadInnerFill} stroke="#facc15" strokeWidth={2.4} />
+                    <circle cx={centerX} cy={centerY} r={28} fill="#f97316" fillOpacity={0.3} className="anim-neon" />
+                    <circle cx={centerX} cy={centerY} r={14} fill="#f97316" stroke="#fef08a" strokeWidth={2} />
+                    <polygon points={starPoints(centerX, centerY, 6, 2.5)} fill="#dc2626" />
+                  </>
+                ) : boardTheme === 'anime_ninja' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={20} fill={theme.quadInnerFill} stroke="#ef4444" strokeWidth={2.2} />
+                    <ellipse cx={centerX - 6} cy={centerY} rx={12} ry={6.5} fill="#dc2626" fillOpacity={0.78} />
+                    <ellipse cx={centerX + 8} cy={centerY - 3} rx={9} ry={5} fill="#dc2626" fillOpacity={0.78} />
+                    <polygon points={`${centerX},${centerY - 12} ${centerX + 4},${centerY - 4} ${centerX + 12},${centerY} ${centerX + 4},${centerY + 4} ${centerX},${centerY + 12} ${centerX - 4},${centerY + 4} ${centerX - 12},${centerY} ${centerX - 4},${centerY - 4}`} fill="#e2e8f0" fillOpacity={0.6} />
+                  </>
+                ) : boardTheme === 'anime_mecha' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={18} fill={theme.quadInnerFill} stroke="#4ade80" strokeWidth={2.2} />
+                    <polygon points={`${centerX},${centerY - 22} ${centerX + 20},${centerY} ${centerX},${centerY + 22} ${centerX - 20},${centerY}`} fill="none" stroke="#a855f7" strokeWidth={2.2} className="anim-neon" />
+                    <circle cx={centerX} cy={centerY} r={7} fill="#4ade80" fillOpacity={0.7} />
+                  </>
+                ) : boardTheme === 'peli_galaxia' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={20} fill={theme.quadInnerFill} stroke="#38bdf8" strokeWidth={2} />
+                    <line x1={centerX - 18} y1={centerY + 18} x2={centerX + 18} y2={centerY - 18} stroke="#38bdf8" strokeWidth={4} strokeLinecap="round" className="anim-neon" />
+                    <line x1={centerX + 18} y1={centerY + 18} x2={centerX - 18} y2={centerY - 18} stroke="#ef4444" strokeWidth={4} strokeLinecap="round" className="anim-neon" />
+                  </>
+                ) : boardTheme === 'peli_super' ? (
+                  <>
+                    <circle cx={centerX} cy={centerY} r={circleR} fill={theme.quadInnerFill} stroke="#facc15" strokeWidth={2.4} />
+                    <circle cx={centerX} cy={centerY} r={22} fill="#dc2626" fillOpacity={0.5} />
+                    <circle cx={centerX} cy={centerY} r={14} fill="#1d4ed8" fillOpacity={0.75} />
+                    <polygon points={starPoints(centerX, centerY, 10, 4)} fill="#ffffff" />
+                  </>
+                ) : boardTheme === 'peli_magia' ? (
+                  <>
+                    <circle cx={centerX} cy={centerY} r={circleR} fill={theme.quadInnerFill} stroke="#ffd166" strokeWidth={2.2} />
+                    <circle cx={centerX} cy={centerY} r={24} fill="none" stroke="#ffd166" strokeDasharray="5 4" strokeWidth={1.6} className="anim-neon" />
+                    <polygon points={starPoints(centerX, centerY, 15, 6)} fill="#ffd166" fillOpacity={0.65} />
+                  </>
+                ) : boardTheme === 'peli_cine' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={18} fill={theme.quadInnerFill} stroke="#ffd166" strokeWidth={2.4} />
+                    <circle cx={centerX} cy={centerY} r={20} fill="#18181b" stroke="#ffd166" strokeWidth={2} />
+                    <circle cx={centerX - 7} cy={centerY - 5} r={3.5} fill="#ffd166" />
+                    <circle cx={centerX + 7} cy={centerY - 5} r={3.5} fill="#ffd166" />
+                    <circle cx={centerX} cy={centerY + 8} r={3.5} fill="#ffd166" />
+                  </>
+                ) : boardTheme === 'boxeo' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={16} fill="#111827" stroke="#fbbf24" strokeWidth={2.2} />
+                    <line x1={qx * cell + quadInnerOffset + 10} y1={qy * cell + quadInnerOffset + 18} x2={qx * cell + quadInnerOffset + quadInnerSize - 10} y2={qy * cell + quadInnerOffset + 18} stroke="#dc2626" strokeWidth={2.5} />
+                    <line x1={qx * cell + quadInnerOffset + 10} y1={qy * cell + quadInnerOffset + quadInnerSize - 18} x2={qx * cell + quadInnerOffset + quadInnerSize - 10} y2={qy * cell + quadInnerOffset + quadInnerSize - 18} stroke="#2563eb" strokeWidth={2.5} />
+                    <circle cx={centerX} cy={centerY} r={14} fill="#dc2626" stroke="#ffffff" strokeWidth={1.6} />
+                  </>
+                ) : boardTheme === 'natacion' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={16} fill="#0284c7" stroke="#ffffff" strokeWidth={2.2} />
+                    {[-22, 0, 22].map((dy) => (
+                      <line key={dy} x1={qx * cell + quadInnerOffset + 8} y1={centerY + dy} x2={qx * cell + quadInnerOffset + quadInnerSize - 8} y2={centerY + dy} stroke="#bae6fd" strokeDasharray="6 4" strokeWidth={2.2} />
+                    ))}
+                  </>
+                ) : boardTheme === 'ciclismo' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={18} fill="#334155" stroke="#fde047" strokeWidth={2.2} />
+                    <circle cx={centerX - 16} cy={centerY + 4} r={11} fill="none" stroke="#f8fafc" strokeWidth={2.2} />
+                    <circle cx={centerX + 16} cy={centerY + 4} r={11} fill="none" stroke="#f8fafc" strokeWidth={2.2} />
+                    <path d={`M ${centerX - 16} ${centerY + 4} L ${centerX - 2} ${centerY - 10} L ${centerX + 16} ${centerY + 4} M ${centerX - 2} ${centerY - 10} H ${centerX + 12}`} fill="none" stroke="#fde047" strokeWidth={2} strokeLinecap="round" />
+                  </>
+                ) : boardTheme === 'mundial_plata' ? (
+                  <>
+                    <circle cx={centerX} cy={centerY} r={circleR} fill="#162033" stroke="#e2e8f0" strokeWidth={2.8} />
+                    <circle cx={centerX} cy={centerY} r={circleInnerR} fill="none" stroke="#38bdf8" strokeDasharray="6 4" strokeWidth={1.4} className="anim-neon" />
+                    <polygon points={starPoints(centerX, centerY, 16, 7)} fill="#e2e8f0" />
+                  </>
+                ) : boardTheme === 'bandera_chile' ||
+                  boardTheme === 'bandera_ecuador' ||
+                  boardTheme === 'bandera_uruguay' ||
+                  boardTheme === 'bandera_corea' ? (
+                  (() => {
+                    const ix = qx * cell + quadInnerOffset;
+                    const iy = qy * cell + quadInnerOffset;
+                    const w = quadInnerSize;
+                    const h = quadInnerSize;
+                    return (
+                      <>
+                        <rect x={ix} y={iy} width={w} height={h} rx={16} fill="#ffffff" stroke={theme.quadInnerStroke} strokeWidth={2.2} />
+                        {boardTheme === 'bandera_chile' && (
+                          <>
+                            <rect x={ix} y={iy + h * 0.5} width={w} height={h * 0.5} rx={8} fill="#dc2626" />
+                            <rect x={ix} y={iy} width={w * 0.48} height={h * 0.5} rx={8} fill="#1d4ed8" />
+                            <polygon points={starPoints(ix + w * 0.24, iy + h * 0.25, 11, 4.5)} fill="#ffffff" />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_ecuador' && (
+                          <>
+                            <rect x={ix} y={iy} width={w} height={h * 0.5} rx={8} fill="#facc15" />
+                            <rect x={ix} y={iy + h * 0.5} width={w} height={h * 0.25} fill="#1d4ed8" />
+                            <rect x={ix} y={iy + h * 0.75} width={w} height={h * 0.25} rx={8} fill="#dc2626" />
+                            <circle cx={centerX} cy={centerY} r={10} fill="#fef08a" stroke="#78350f" strokeWidth={1.4} />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_uruguay' && (
+                          <>
+                            {[1, 3, 5, 7].map((row) => (
+                              <rect key={row} x={ix} y={iy + (row * h) / 9} width={w} height={h / 9} fill="#0284c7" />
+                            ))}
+                            <rect x={ix} y={iy} width={w * 0.46} height={h * 0.46} rx={6} fill="#ffffff" />
+                            <circle cx={ix + w * 0.23} cy={iy + h * 0.23} r={11} fill="#fbbf24" />
+                          </>
+                        )}
+                        {boardTheme === 'bandera_corea' && (
+                          <>
+                            <path d={`M ${centerX - 18} ${centerY} A 18 18 0 0 1 ${centerX + 18} ${centerY} Z`} fill="#dc2626" />
+                            <path d={`M ${centerX + 18} ${centerY} A 18 18 0 0 1 ${centerX - 18} ${centerY} Z`} fill="#1d4ed8" />
+                          </>
+                        )}
+                      </>
+                    );
+                  })()
+                ) : boardTheme === 'anime_pirata' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={20} fill="#0f1d33" stroke="#ffd166" strokeWidth={2.2} />
+                    <ellipse cx={centerX} cy={centerY + 4} rx={22} ry={5} fill="#facc15" />
+                    <path d={`M ${centerX - 13} ${centerY + 3} C ${centerX - 13} ${centerY - 13} ${centerX + 13} ${centerY - 13} ${centerX + 13} ${centerY + 3} Z`} fill="#fde047" />
+                    <rect x={centerX - 13} y={centerY - 2} width={26} height={4} fill="#dc2626" />
+                  </>
+                ) : boardTheme === 'anime_samurai' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={20} fill="#1f1518" stroke="#fda4af" strokeWidth={2.2} />
+                    <line x1={centerX - 20} y1={centerY + 18} x2={centerX + 20} y2={centerY - 18} stroke="#f8fafc" strokeWidth={3.2} strokeLinecap="round" />
+                    <line x1={centerX + 20} y1={centerY + 18} x2={centerX - 20} y2={centerY - 18} stroke="#dc2626" strokeWidth={3.2} strokeLinecap="round" />
+                    <circle cx={centerX} cy={centerY} r={6} fill="#fda4af" />
+                  </>
+                ) : boardTheme === 'peli_terror' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={18} fill="#12080a" stroke="#dc2626" strokeWidth={2.2} />
+                    <circle cx={centerX} cy={centerY} r={16} fill="#f8fafc" fillOpacity={0.85} />
+                    <circle cx={centerX - 5} cy={centerY - 3} r={3} fill="#09090b" />
+                    <circle cx={centerX + 5} cy={centerY - 3} r={3} fill="#09090b" />
+                    <ellipse cx={centerX} cy={centerY + 7} rx={2.5} ry={4.5} fill="#09090b" />
+                  </>
+                ) : boardTheme === 'peli_western' ? (
+                  <>
+                    <rect x={qx * cell + quadInnerOffset} y={qy * cell + quadInnerOffset} width={quadInnerSize} height={quadInnerSize} rx={18} fill="#92400e" stroke="#fef3c7" strokeWidth={2.2} />
+                    <polygon points={starPoints(centerX, centerY, 19, 8)} fill="#fbbf24" stroke="#451a03" strokeWidth={1.4} />
+                    <circle cx={centerX} cy={centerY} r={5} fill="#451a03" />
+                  </>
                 ) : (
-                  <rect
-                    x={qx * cell + quadInnerOffset}
-                    y={qy * cell + quadInnerOffset}
-                    width={quadInnerSize}
-                    height={quadInnerSize}
-                    rx={22}
-                    fill={theme.quadInnerFill}
-                    stroke={theme.quadInnerStroke}
-                    strokeWidth={1.8}
-                  />
+                  <>
+                    <rect
+                      x={qx * cell + quadInnerOffset}
+                      y={qy * cell + quadInnerOffset}
+                      width={quadInnerSize}
+                      height={quadInnerSize}
+                      rx={20}
+                      fill={theme.quadInnerFill}
+                      stroke={theme.quadInnerStroke}
+                      strokeWidth={2}
+                    />
+                    <rect
+                      x={qx * cell + quadInnerOffset + 3}
+                      y={qy * cell + quadInnerOffset + 3}
+                      width={quadInnerSize - 6}
+                      height={quadInnerSize - 6}
+                      rx={17}
+                      fill={COL_HEX[c]}
+                      fillOpacity={isDarkTheme ? 0.14 : 0.08}
+                      stroke={COL_HEX[c]}
+                      strokeOpacity={0.28}
+                      strokeWidth={1.2}
+                    />
+                  </>
                 )}
 
                 {boardTheme === 'navidad' && (
@@ -1541,29 +2621,24 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                     <polygon
                       points={starPoints(centerX, centerY, 22, 9)}
                       fill={COL_HEX[c]}
-                      fillOpacity={0.14}
+                      fillOpacity={0.22}
                     />
-                    <circle cx={x0 + 13} cy={y0 + 13} r={4} fill="#c8102e" fillOpacity={0.85} className="anim-twinkle" />
-                    <circle cx={x0 + 21} cy={y0 + 11} r={3.5} fill="#22a958" fillOpacity={0.85} />
-                    <circle cx={x0 + 12} cy={y0 + 21} r={3.5} fill="#22a958" fillOpacity={0.85} />
+                    <circle cx={x0 + 13} cy={y0 + 13} r={4} fill="#ffffff" fillOpacity={0.95} className="anim-twinkle" />
+                    <circle cx={x0 + 22} cy={y0 + 11} r={3.5} fill="#ffd166" fillOpacity={0.95} />
+                    <circle cx={x0 + 11} cy={y0 + 22} r={3.5} fill="#ffd166" fillOpacity={0.95} />
                   </>
                 )}
               </g>
             );
           })}
 
-          {/* Main Track Cells (52 Classic OR 36 Compact Kill-Mode) */}
+          {/* Main Track Cells (52 Classic OR 28 Compact Kill-Mode) */}
           {cfg.trackXY.map(([tx, ty], i) => {
             const startColorIdx = cfg.start.findIndex((s) => s === i);
             const isStarSafe = isKillArena ? false : STAR_ONLY_INDICES.has(i);
             const isStart = startColorIdx >= 0;
             const entryArrow = isKillArena
-              ? ({
-                  34: { color: 0, rot: -90 },
-                  7: { color: 1, rot: 0 },
-                  16: { color: 2, rot: 90 },
-                  25: { color: 3, rot: 180 },
-                }[i] ?? null)
+              ? null
               : ({
                   50: { color: 0, rot: -90 },
                   11: { color: 1, rot: 0 },
@@ -1592,16 +2667,21 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                       ? COL_HEX[startColorIdx]
                       : isStarSafe
                         ? theme.starCellFill
-                        : defaultCellFill
+                        : entryArrow
+                          ? COL_HEX[entryArrow.color]
+                          : defaultCellFill
                   }
+                  fillOpacity={entryArrow && !isStart && !isStarSafe ? 0.16 : 1}
                   stroke={
                     isStart
                       ? boardTheme === 'neon' || boardTheme === 'tormenta_rayo'
                         ? COL_LIGHT[startColorIdx]
-                        : COL_HEX[startColorIdx]
+                        : '#ffffff'
                       : isStarSafe
                         ? theme.starCellStroke
-                        : theme.cellStroke
+                        : entryArrow
+                          ? COL_HEX[entryArrow.color]
+                          : theme.cellStroke
                   }
                   strokeWidth={isStart ? 1.8 : 1.1}
                 />
@@ -1634,7 +2714,7 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
             );
           })}
 
-          {/* Colored Home Columns */}
+          {/* Colored Home Columns (Classic) & Richly Colored Center Divider Lanes (Kill Mode) */}
           {cfg.colXY.map((cells, c) =>
             cells.map(([cx, cy], idx) => (
               <g key={`col-${c}-${idx}`}>
@@ -1645,30 +2725,38 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                   height={cellRectSize}
                   rx={isDarkTheme ? 6 : 8}
                   fill={COL_HEX[c]}
-                  fillOpacity={boardTheme === 'neon' ? 0.88 : 0.94}
+                  fillOpacity={isKillArena ? 0.9 : boardTheme === 'neon' ? 0.88 : 0.94}
                   stroke={boardTheme === 'neon' ? COL_LIGHT[c] : '#ffffff'}
-                  strokeOpacity={0.78}
-                  strokeWidth={1.4}
+                  strokeOpacity={0.84}
+                  strokeWidth={1.5}
                 />
-                <circle
-                  cx={cx * cell + cell / 2}
-                  cy={cy * cell + cell / 2}
-                  r={boardTheme === 'estrellas' ? 5.5 : 4.5}
-                  fill="#ffffff"
-                  fillOpacity={boardTheme === 'estrellas' ? 0.55 : 0.35}
-                />
+                {isKillArena ? (
+                  <polygon
+                    points={`${cx * cell + cell / 2},${cy * cell + cell / 2 - 7} ${cx * cell + cell / 2 + 7},${cy * cell + cell / 2} ${cx * cell + cell / 2},${cy * cell + cell / 2 + 7} ${cx * cell + cell / 2 - 7},${cy * cell + cell / 2}`}
+                    fill="#ffffff"
+                    fillOpacity={0.78}
+                  />
+                ) : (
+                  <circle
+                    cx={cx * cell + cell / 2}
+                    cy={cy * cell + cell / 2}
+                    r={boardTheme === 'estrellas' ? 5.5 : 4.5}
+                    fill="#ffffff"
+                    fillOpacity={boardTheme === 'estrellas' ? 0.55 : 0.42}
+                  />
+                )}
               </g>
             ))
           )}
 
-          {/* Base Token Spots (shown as subtle home pads in Kill Mode since pieces start outside) */}
+          {/* Base Token Spots */}
           {cfg.baseXY.map((spots, c) =>
             spots.map(([bx, by], idx) => (
-              <g key={`base-${c}-${idx}`} opacity={isKillArena ? 0.55 : 1}>
+              <g key={`base-${c}-${idx}`} opacity={isKillArena ? 0.94 : 1}>
                 <circle
                   cx={bx * cell + cell / 2}
                   cy={by * cell + cell / 2}
-                  r={isKillArena ? 19 : 17.5}
+                  r={isKillArena ? 14.5 : 17.5}
                   fill={
                     boardTheme === 'estrellas'
                       ? COL_HEX[c]
@@ -1678,12 +2766,12 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                   }
                   fillOpacity={boardTheme === 'estrellas' ? 0.16 : 1}
                   stroke={boardTheme === 'neon' ? COL_LIGHT[c] : COL_HEX[c]}
-                  strokeWidth={2.8}
-                  strokeOpacity={0.95}
+                  strokeWidth={isKillArena ? 2.6 : 2.9}
+                  strokeOpacity={0.98}
                 />
                 {boardTheme === 'estrellas' ? (
                   <polygon
-                    points={starPoints(bx * cell + cell / 2, by * cell + cell / 2, 10, 4.2)}
+                    points={starPoints(bx * cell + cell / 2, by * cell + cell / 2, isKillArena ? 8 : 10, isKillArena ? 3.5 : 4.2)}
                     fill={COL_HEX[c]}
                     fillOpacity={0.85}
                   />
@@ -1691,10 +2779,10 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                   <circle
                     cx={bx * cell + cell / 2}
                     cy={by * cell + cell / 2}
-                    r={isKillArena ? 12 : 11.5}
+                    r={isKillArena ? 9.5 : 12}
                     fill={COL_HEX[c]}
                     fillOpacity={
-                      boardTheme === 'magnetico' || boardTheme === 'neon' ? 0.32 : 0.18
+                      boardTheme === 'magnetico' || boardTheme === 'neon' ? 0.42 : 0.34
                     }
                   />
                 )}
@@ -1702,41 +2790,107 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
             ))
           )}
 
-          {/* Center Goal Triangles */}
-          <rect
-            x={centerBoxPos}
-            y={centerBoxPos}
-            width={centerBoxSize}
-            height={centerBoxSize}
-            fill="#fffdf6"
-            stroke={boardTheme === 'negro' || boardTheme === 'neon' ? '#22d3ee' : '#d99b1e'}
-            strokeWidth={2}
-          />
-          {centerTriangles.map((pts, c) => (
-            <polygon
-              key={`tri-${c}`}
-              points={pts}
-              fill={COL_HEX[c]}
-              stroke="#fffdf6"
-              strokeWidth={1.8}
-            />
-          ))}
+          {/* Center Emblem: Kill Arena Medallion (Kill Mode) OR Goal Triangles + Star (Classic) */}
+          {isKillArena ? (
+            <>
+              <rect
+                x={centerBoxPos}
+                y={centerBoxPos}
+                width={centerBoxSize}
+                height={centerBoxSize}
+                rx={12}
+                fill="#110408"
+                stroke="#ef4444"
+                strokeWidth={2.8}
+              />
+              <defs>
+                <clipPath id="survivalCenterClip">
+                  <rect
+                    x={centerBoxPos + 6}
+                    y={centerBoxPos + 6}
+                    width={centerBoxSize - 12}
+                    height={centerBoxSize - 12}
+                    rx={10}
+                  />
+                </clipPath>
+              </defs>
+              {/* Fallback Crossed Swords + Skull behind image */}
+              <circle
+                cx={centerMid}
+                cy={centerMid}
+                r={46}
+                fill="#290810"
+                stroke="#ef4444"
+                strokeOpacity={0.55}
+                strokeWidth={2}
+                strokeDasharray="6 4"
+              />
+              <line x1={centerMid - 30} y1={centerMid + 30} x2={centerMid + 30} y2={centerMid - 30} stroke="#cbd5e1" strokeWidth={4.5} strokeLinecap="round" />
+              <line x1={centerMid + 30} y1={centerMid + 30} x2={centerMid - 30} y2={centerMid - 30} stroke="#cbd5e1" strokeWidth={4.5} strokeLinecap="round" />
+              <circle cx={centerMid} cy={centerMid} r={22} fill="#7f1d1d" stroke="#fca5a5" strokeWidth={2.5} />
+              <circle cx={centerMid} cy={centerMid - 2} r={9.5} fill="#fef2f2" />
+              <circle cx={centerMid - 3.6} cy={centerMid - 2} r={2.3} fill="#dc2626" />
+              <circle cx={centerMid + 3.6} cy={centerMid - 2} r={2.3} fill="#dc2626" />
+              {/* Generated Horror-Survival Emblem */}
+              <image
+                href={survivalEmblemImg}
+                x={centerBoxPos + 6}
+                y={centerBoxPos + 6}
+                width={centerBoxSize - 12}
+                height={centerBoxSize - 12}
+                clipPath="url(#survivalCenterClip)"
+                preserveAspectRatio="xMidYMid slice"
+              />
+              <rect
+                x={centerBoxPos + 6}
+                y={centerBoxPos + 6}
+                width={centerBoxSize - 12}
+                height={centerBoxSize - 12}
+                rx={10}
+                fill="none"
+                stroke="#ef4444"
+                strokeOpacity={0.75}
+                strokeWidth={2}
+              />
+            </>
+          ) : (
+            <>
+              <rect
+                x={centerBoxPos}
+                y={centerBoxPos}
+                width={centerBoxSize}
+                height={centerBoxSize}
+                fill="#fffdf6"
+                stroke={boardTheme === 'negro' || boardTheme === 'neon' ? '#22d3ee' : '#d99b1e'}
+                strokeWidth={2}
+              />
+              {centerTriangles.map((pts, c) => (
+                <polygon
+                  key={`tri-${c}`}
+                  points={pts}
+                  fill={COL_HEX[c]}
+                  stroke="#fffdf6"
+                  strokeWidth={1.8}
+                />
+              ))}
 
-          {/* Center Medallion */}
-          <circle
-            cx={centerMid}
-            cy={centerMid}
-            r={isKillArena ? 25 : 21}
-            fill={theme.centerCircleFill}
-            stroke={theme.centerCircleStroke}
-            strokeWidth={3}
-          />
-          <polygon
-            points={starPoints(centerMid, centerMid, isKillArena ? 16 : 13.5, isKillArena ? 6.8 : 5.8)}
-            fill={boardTheme === 'frostvale' ? '#bae6fd' : '#ffd166'}
-            stroke="#fff3c4"
-            strokeWidth={1}
-          />
+              {/* Center Medallion */}
+              <circle
+                cx={centerMid}
+                cy={centerMid}
+                r={21}
+                fill={theme.centerCircleFill}
+                stroke={theme.centerCircleStroke}
+                strokeWidth={3}
+              />
+              <polygon
+                points={starPoints(centerMid, centerMid, 13.5, 5.8)}
+                fill={boardTheme === 'frostvale' ? '#bae6fd' : '#ffd166'}
+                stroke="#fff3c4"
+                strokeWidth={1}
+              />
+            </>
+          )}
 
           {/* Active Pieces Layer */}
           <g>
@@ -1801,19 +2955,20 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
           );
         })}
 
-        {/* Center Goal Celebration Badges */}
-        {goalEvents.map((ev) => (
-          <div key={ev.id} className="pointer-events-none absolute left-1/2 top-1/2 z-30">
-            <div className="goal-badge-fx flex flex-col items-center whitespace-nowrap">
-              <div className="rounded-xl bg-[#06301f]/95 px-3 py-1.5 text-center shadow-2xl ring-2 ring-[#ffd166]">
-                <div className="text-sm font-extrabold text-[#ffd166]">
-                  🎉 ¡A la meta! ({ev.finishedCount}/4)
+        {/* Center Goal Celebration Badges (Classic Only) */}
+        {!isKillArena &&
+          goalEvents.map((ev) => (
+            <div key={ev.id} className="pointer-events-none absolute left-1/2 top-1/2 z-30">
+              <div className="goal-badge-fx flex flex-col items-center whitespace-nowrap">
+                <div className="rounded-xl bg-[#06301f]/95 px-3 py-1.5 text-center shadow-2xl ring-2 ring-[#ffd166]">
+                  <div className="text-sm font-extrabold text-[#ffd166]">
+                    🎉 ¡A la meta! ({ev.finishedCount}/4)
+                  </div>
+                  <div className="text-[11px] font-semibold text-white">{ev.playerName}</div>
                 </div>
-                <div className="text-[11px] font-semibold text-white">{ev.playerName}</div>
               </div>
             </div>
-          </div>
-        ))}
+          ))}
       </div>
     </div>
   );

@@ -7,8 +7,10 @@ import {
   ExternalLink,
   MessageCircle,
   Smartphone,
+  User,
   X,
 } from 'lucide-react';
+import promoterAvatarImg from '../assets/images/promoter_avatar_icon_1797248844504.jpg';
 import { PromoterConfig } from '../types';
 import { formatCreditsLabel } from '../utils/storage';
 
@@ -54,18 +56,30 @@ export const PromoterChatBubble: React.FC<PromoterChatBubbleProps> = ({
 
   return (
     <>
-      {/* Floating Chat Bubble Trigger */}
+      {/* Floating Promoter Character Avatar Trigger (no "Promotor" text badge) */}
       {!open && (
         <button
           type="button"
           onClick={() => onToggle(true)}
-          aria-label="Chat con Promotor"
-          className="fixed bottom-16 right-3 z-30 flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-extrabold text-slate-900 shadow-[0_10px_28px_rgba(0,0,0,0.35)] transition-transform hover:scale-105 active:scale-95 lg:bottom-5 lg:right-5 cursor-pointer"
+          aria-label="Pasos y ayuda del promotor"
+          className="fixed bottom-16 right-3 z-30 flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#ffd166] bg-gradient-to-b from-[#174f35] to-[#082417] p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.48)] transition-transform hover:scale-105 active:scale-95 lg:bottom-5 lg:right-5 cursor-pointer"
         >
-          <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-[#16a34a] text-white">
-            <MessageCircle className="h-3.5 w-3.5" />
+          <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#0d3b27] text-[#ffd166]">
+            <User className="h-6 w-6" />
+            <img
+              src={promoterAvatarImg}
+              alt="Asistente Promotor"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
           </span>
-          <span>Promotor</span>
+          <span
+            aria-hidden="true"
+            className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#082417] bg-[#22c55e] shadow"
+          />
         </button>
       )}
 
@@ -75,15 +89,24 @@ export const PromoterChatBubble: React.FC<PromoterChatBubbleProps> = ({
           {/* Clean White Header */}
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#16a34a] text-white shadow-sm">
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#16a34a]/40 bg-[#16a34a] text-white shadow-sm">
                 <MessageCircle className="h-4 w-4" />
+                <img
+                  src={promoterAvatarImg}
+                  alt={promoter.promoterName}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-xs font-extrabold text-slate-900">
                   {promoter.promoterName}
                 </div>
                 <div className="truncate text-[11px] font-semibold text-emerald-700">
-                  WhatsApp / Yape · {promoter.promoterPhone}
+                  WhatsApp (capturas) · {promoter.promoterPhone}
                 </div>
               </div>
             </div>
@@ -155,7 +178,7 @@ export const PromoterChatBubble: React.FC<PromoterChatBubbleProps> = ({
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-700">
               <div className="font-extrabold text-slate-900">¿Cómo recargar o retirar Créditos?</div>
               <ul className="mt-1.5 space-y-1 text-slate-700">
-                <li>1. Yapea el monto al número indicado arriba (S/ 1 = 1 Crédito).</li>
+                <li>1. Yapea el monto al número indicado arriba (S/ 1 = 10 Créditos).</li>
                 <li>2. Envía la <b>captura del Yape + tu ID</b> por WhatsApp.</li>
                 <li>3. Para retiros, solicita el canje al promotor por WhatsApp.</li>
               </ul>

@@ -1,6 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, History, Hourglass, MessageCircle, Music, Skull, Smile, Timer, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Bot,
+  MessageCircle,
+  Music,
+  Skull,
+  Smile,
+  Timer,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import {
+  pushMatchRoomChatUpdate,
+  pushMatchRoomTurnUpdate,
+  subscribeMatchRoom,
+} from '../services/firestoreService';
 import {
   BetKind,
   BoardThemeId,
@@ -8,19 +23,20 @@ import {
   ChatMessage,
   DiceStyleId,
   FriendInviteTarget,
-  GameLogEntry,
   GameMode,
   GoalEvent,
   LudoState,
+  MatchRoom,
+  MusicTrackId,
   PieceStyleId,
   PlayerCount,
   PlayerSeatInfo,
   TableOpponentMode,
 } from '../types';
 import { calculateCoinReward } from '../utils/catalog';
+import { formatTableBubbleText, maskProfanity } from '../utils/chatFilter';
 import {
   COL_HEX,
-  COLOR_NAMES,
   applyMove,
   applyRoll,
   botChoosePiece,
@@ -29,20 +45,25 @@ import {
   determineTimedWinner,
   getArenaConfig,
   getStepSequence,
+  hasTimedKillTieOrZero,
   legalMoves,
   rollDieValue,
 } from '../utils/ludoEngine';
 import { APP_CFG, formatCreditsLabel } from '../utils/storage';
 import { sound } from '../utils/sound';
-import { ChatBubble } from './ChatBubble';
+import { BIG_EMOTES, ChatBubble } from './ChatBubble';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { CreditIcon } from './CreditIcon';
 import { Dice3D } from './Dice3D';
 import { LudoBoard } from './LudoBoard';
+import { Snowfall } from './Snowfall';
 
 interface GameViewProps {
   playerName: string;
   hostPlayerId: string;
+  currentUid?: string;
+  roomId?: string;
+  initialRoom?: MatchRoom;
   playerCount: PlayerCount;
   opponentMode: TableOpponentMode;
   gameMode: GameMode;
@@ -53,6 +74,7 @@ interface GameViewProps {
   boardTheme: BoardThemeId;
   pieceStyle: PieceStyleId;
   diceStyle: DiceStyleId;
+  equippedMusic?: MusicTrackId;
   onFinishGame: (won: boolean, winnerName: string, reason: string, quitting: boolean) => void;
   onPlayAgain: () => void;
   onGoHome: () => void;
@@ -74,13 +96,46 @@ function isPureEmoji(str: string): boolean {
   const trimmed = str.trim();
   if (!trimmed) return false;
   const withoutSpaces = trimmed.replace(/\s+/g, '');
-  const hasAlphaNum = /[a-zA-Z0-9¿?¡!.,]/.test(withoutSpaces);
+  const hasAlphaNum = /[a-zA-Z0-9¿?¡!.,*]/.test(withoutSpaces);
   return !hasAlphaNum && [...withoutSpaces].length <= 3;
+}
+
+function roomToLudoState(room: MatchRoom): LudoState {
+  const allPieces = [room.pieces0, room.pieces1, room.pieces2, room.pieces3].slice(
+    0,
+    room.playerCount
+  );
+  const colors = room.seats.map((s) => s.colorIndex);
+  return {
+    colors,
+    turn: Math.min(Math.max(0, room.stateTurn), Math.max(0, room.playerCount - 1)),
+    phase: room.statePhase,
+    dice: room.stateDice,
+    consecutiveSixes: room.stateConsecutiveSixes,
+    pieces: allPieces.map((p) => [...p]),
+    winner: room.stateWinner,
+    passed: room.statePassed,
+    allowAnyStart: room.stateAllowAnyStart,
+    arena: room.stateArena,
+  };
+}
+
+function ludoPiecesToSlots(pieces: number[][], isKill: boolean) {
+  const fallback = isKill ? [0, 0, 0, 0] : [-1, -1, -1, -1];
+  return {
+    pieces0: pieces[0] ? [...pieces[0]] : [...fallback],
+    pieces1: pieces[1] ? [...pieces[1]] : [...fallback],
+    pieces2: pieces[2] ? [...pieces[2]] : [...fallback],
+    pieces3: pieces[3] ? [...pieces[3]] : [...fallback],
+  };
 }
 
 export const GameView: React.FC<GameViewProps> = ({
   playerName,
   hostPlayerId,
+  currentUid,
+  roomId,
+  initialRoom,
   playerCount,
   opponentMode,
   gameMode,
@@ -91,25 +146,49 @@ export const GameView: React.FC<GameViewProps> = ({
   boardTheme,
   pieceStyle,
   diceStyle,
+  equippedMusic,
   onFinishGame,
   onPlayAgain,
   onGoHome,
 }) => {
+  const isRemoteMatch = Boolean(roomId && currentUid && initialRoom);
+  const isLocalMode = opponentMode === 'local';
   const isTimedMode = gameMode !== 'classic';
   const matchDurationMs = gameMode === 'timed_3' ? 180000 : gameMode === 'timed_5' ? 300000 : 0;
 
-  const [seats] = useState<PlayerSeatInfo[]>(() =>
-    buildSeats(playerName, playerCount, opponentMode, invitedFriends, hostPlayerId)
-  );
+  const [seats] = useState<PlayerSeatInfo[]>(() => {
+    if (initialRoom && initialRoom.seats.length > 0) {
+      return initialRoom.seats.map((rs) => ({
+        seatIndex: rs.seatIndex,
+        colorIndex: rs.colorIndex,
+        name: rs.name,
+        uid: rs.uid,
+        playerId: rs.playerId,
+        isBot: false,
+        avatar: rs.avatar || '🎲',
+        diceStyle: rs.diceStyle || 'marfil',
+        boardTheme: rs.boardTheme || 'navidad',
+      }));
+    }
+    return buildSeats(playerName, playerCount, opponentMode, invitedFriends, hostPlayerId, diceStyle);
+  });
+
+  const mySeatIndex = isRemoteMatch
+    ? Math.max(0, seats.findIndex((s) => s.uid === currentUid))
+    : 0;
+
   const [gameState, setGameState] = useState<LudoState>(() =>
-    createInitialGame(playerCount, isTimedMode)
+    initialRoom ? roomToLudoState(initialRoom) : createInitialGame(playerCount, isTimedMode)
   );
   const [visualPieces, setVisualPieces] = useState<number[][]>(() =>
-    createInitialGame(playerCount, isTimedMode).pieces
+    initialRoom
+      ? roomToLudoState(initialRoom).pieces
+      : createInitialGame(playerCount, isTimedMode).pieces
   );
-  const [diceDisplay, setDiceDisplay] = useState<number | null>(null);
-  const [rollCount, setRollCount] = useState(0);
   const [diceRolling, setDiceRolling] = useState(false);
+  const [seatDice, setSeatDice] = useState<
+    Record<number, { value: number | null; rollCount: number; rolling: boolean }>
+  >({});
   const [isAnimating, setIsAnimating] = useState(false);
   const [hoppingPieceKey, setHoppingPieceKey] = useState<string | null>(null);
   const [hopPulseTick, setHopPulseTick] = useState(0);
@@ -118,34 +197,37 @@ export const GameView: React.FC<GameViewProps> = ({
   const [goalConfettiKey, setGoalConfettiKey] = useState(0);
   const [victoryConfettiKey, setVictoryConfettiKey] = useState(0);
   const [autoBotSeats, setAutoBotSeats] = useState<boolean[]>(() => Array(playerCount).fill(false));
-  const [kills, setKills] = useState<number[]>(() => Array(playerCount).fill(0));
+  const [kills, setKills] = useState<number[]>(() =>
+    initialRoom ? [...initialRoom.kills].slice(0, playerCount) : Array(playerCount).fill(0)
+  );
   const [timeLeftMs, setTimeLeftMs] = useState(APP_CFG.turnMs);
   const [matchTimeLeftMs, setMatchTimeLeftMs] = useState(matchDurationMs);
+  const [overtimeBanner, setOvertimeBanner] = useState(false);
   const [muted, setMuted] = useState(() => sound.isMuted());
   const [musicMuted, setMusicMuted] = useState(() => sound.isMusicMuted());
-  const [showMobileLog, setShowMobileLog] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   // Chat & Emote Bubble states
   const [chatOpen, setChatOpen] = useState(false);
   const [chatTab, setChatTab] = useState<'chat' | 'emotes'>('chat');
+  const [chatSenderSeatIdx, setChatSenderSeatIdx] = useState(mySeatIndex);
+  const [openEmojiSeatIdx, setOpenEmojiSeatIdx] = useState<number | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [previewMsg, setPreviewMsg] = useState<ChatMessage | null>(null);
-  const [seatEmotes, setSeatEmotes] = useState<Record<number, { id: string; text: string }>>({});
+  const [seatBubbles, setSeatBubbles] = useState<
+    Record<number, { id: string; text: string; isEmoji: boolean }>
+  >({});
 
-  const [logs, setLogs] = useState<GameLogEntry[]>([
-    {
-      id: 'init',
-      text: isTimedMode
-        ? `Modo Matar (${gameMode === 'timed_3' ? '3m' : '5m'}): 4 fichas fuera y salen con cualquier número.`
-        : `Mesa de ${playerCount} jugadores lista. 🎲`,
-    },
-  ]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
-    const bots = buildSeats(playerName, playerCount, opponentMode, invitedFriends, hostPlayerId).filter(
-      (s) => s.isBot
-    );
-    if (bots.length === 0) return [];
+    const bots = buildSeats(
+      playerName,
+      playerCount,
+      opponentMode,
+      invitedFriends,
+      hostPlayerId,
+      diceStyle
+    ).filter((s) => s.isBot);
+    if (isRemoteMatch || bots.length === 0) return [];
     return [
       {
         id: 'welcome-bot',
@@ -169,7 +251,9 @@ export const GameView: React.FC<GameViewProps> = ({
   const animatingRef = useRef(false);
   animatingRef.current = isAnimating || diceRolling;
   const finishedRef = useRef(false);
-  const killsRef = useRef<number[]>(Array(playerCount).fill(0));
+  const killsRef = useRef<number[]>(
+    initialRoom ? [...initialRoom.kills].slice(0, playerCount) : Array(playerCount).fill(0)
+  );
   const autoBotSeatsRef = useRef<boolean[]>(autoBotSeats);
   autoBotSeatsRef.current = autoBotSeats;
   const offlineSinceRef = useRef<number | null>(
@@ -183,41 +267,243 @@ export const GameView: React.FC<GameViewProps> = ({
   chatOpenRef.current = chatOpen;
   const previewTimerRef = useRef<number | null>(null);
   const lastCountdownSecRef = useRef<number | null>(null);
+  const remoteRollRef = useRef<number>(initialRoom?.rollCount ?? 0);
+  const lastRemoteChatRef = useRef<string>(initialRoom?.lastChatId ?? '');
 
   useEffect(() => {
     mountedRef.current = true;
-    sound.startRandomMusic(isTimedMode);
+    sound.startMatchMusic(equippedMusic, isTimedMode);
     return () => {
       mountedRef.current = false;
       sound.stopMusic();
       if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
     };
-  }, [isTimedMode]);
+  }, [equippedMusic, isTimedMode]);
 
   useEffect(() => {
     if (chatOpen) {
       setUnreadCount(0);
       setPreviewMsg(null);
+      setOpenEmojiSeatIdx(null);
     }
   }, [chatOpen]);
 
-  const showFloatingSeatEmote = useCallback((seatIdx: number, text: string) => {
-    const id = `em-${Date.now()}-${Math.random()}`;
-    setSeatEmotes((prev) => ({ ...prev, [seatIdx]: { id, text } }));
-    window.setTimeout(() => {
-      if (!mountedRef.current) return;
-      setSeatEmotes((prev) => {
-        if (prev[seatIdx]?.id !== id) return prev;
-        const next = { ...prev };
-        delete next[seatIdx];
-        return next;
-      });
-    }, 2400);
-  }, []);
+  const showFloatingSeatBubble = useCallback(
+    (seatIdx: number, text: string, isEmoji: boolean) => {
+      const id = `em-${Date.now()}-${Math.random()}`;
+      setSeatBubbles((prev) => ({ ...prev, [seatIdx]: { id, text, isEmoji } }));
+      window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        setSeatBubbles((prev) => {
+          if (prev[seatIdx]?.id !== id) return prev;
+          const next = { ...prev };
+          delete next[seatIdx];
+          return next;
+        });
+      }, 2800);
+    },
+    []
+  );
 
-  const appendLog = useCallback((text: string, tone: GameLogEntry['tone'] = 'normal') => {
-    setLogs((prev) => [{ id: `${Date.now()}-${Math.random()}`, text, tone }, ...prev].slice(0, 30));
-  }, []);
+  const finalizeMatch = useCallback(
+    (winnerSeatIdx: number, reason: string, quitting = false) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      sound.stopMusic();
+      const winnerSeat = seats[winnerSeatIdx] || seats[0];
+      const won = isRemoteMatch ? winnerSeat.uid === currentUid : winnerSeatIdx === 0;
+      onFinishGame(won, winnerSeat.name, reason, quitting);
+
+      const safeBet: BetKind =
+        isLocalMode || opponentMode === 'bots'
+          ? betKind === 'cash'
+            ? 'coins'
+            : betKind
+          : betKind;
+      const effectiveBet = isLocalMode ? 'free' : safeBet;
+      const effectiveStake = isLocalMode ? 0 : stakeAmount;
+      const cashStake = effectiveBet === 'cash' ? effectiveStake : 0;
+      const pot = cashStake * playerCount;
+      const fee = Math.floor((pot * houseFeePct) / 100);
+      const netPrize = pot - fee;
+      const coinPrize = effectiveBet === 'coins' ? effectiveStake * playerCount : 0;
+      const bonusCoins = isLocalMode
+        ? 0
+        : calculateCoinReward(won, playerCount, cashStake, quitting);
+      const coinsEarned = isLocalMode ? 0 : (won ? coinPrize : 0) + bonusCoins;
+
+      if (won || isLocalMode) {
+        sound.playWin();
+        setVictoryConfettiKey((k) => k + 1);
+      }
+
+      const title = isLocalMode
+        ? quitting
+          ? 'Saliste de la mesa'
+          : `🏆 ¡Ganó ${winnerSeat.name}!`
+        : won
+          ? '¡Ganaste!'
+          : quitting
+            ? 'Saliste de la mesa'
+            : `Ganó ${winnerSeat.name}`;
+
+      let body = reason;
+      if (!isLocalMode) {
+        if (effectiveBet === 'cash') {
+          body = won
+            ? `Premio: +${formatCreditsLabel(netPrize)}\n${reason}`
+            : `Perdiste ${formatCreditsLabel(effectiveStake)}\n${reason}`;
+        } else if (effectiveBet === 'coins') {
+          body = won
+            ? `Premio: 🪙 ${coinPrize} monedas\n${reason}`
+            : `Perdiste 🪙 ${effectiveStake} monedas\n${reason}`;
+        }
+      }
+
+      setResultModal({ won: isLocalMode ? !quitting : won, title, body, coinsEarned });
+    },
+    [
+      seats,
+      isRemoteMatch,
+      currentUid,
+      onFinishGame,
+      isLocalMode,
+      opponentMode,
+      betKind,
+      stakeAmount,
+      playerCount,
+      houseFeePct,
+    ]
+  );
+
+  // Real-time Firestore MatchRoom subscription for Online / Friends matches
+  useEffect(() => {
+    if (!isRemoteMatch || !roomId) return;
+    const unsub = subscribeMatchRoom(roomId, (room) => {
+      if (!room || !mountedRef.current) return;
+
+      // Sync incoming remote chat / emote
+      if (room.lastChatId && room.lastChatId !== lastRemoteChatRef.current) {
+        lastRemoteChatRef.current = room.lastChatId;
+        const senderSeat = seats[room.lastChatSenderIdx];
+        if (senderSeat && senderSeat.uid !== currentUid) {
+          const safeText = maskProfanity(room.lastChatText);
+          if (safeText) {
+            const msg: ChatMessage = {
+              id: room.lastChatId,
+              senderName: room.lastChatSenderName || senderSeat.name,
+              senderColor: senderSeat.colorIndex,
+              isMe: false,
+              text: safeText,
+              isBigEmoji: room.lastChatIsEmoji,
+              timestamp: Date.now(),
+            };
+            setChatMessages((prev) => [...prev.slice(-40), msg]);
+            if (room.lastChatIsEmoji) {
+              sound.playEmote(safeText);
+              showFloatingSeatBubble(senderSeat.seatIndex, safeText, true);
+            } else {
+              sound.playChatPop();
+              showFloatingSeatBubble(
+                senderSeat.seatIndex,
+                formatTableBubbleText(safeText, 4, 24),
+                false
+              );
+            }
+          }
+        }
+      }
+
+      // Check remote roll event animation
+      if (room.rollCount > remoteRollRef.current) {
+        const prevTurn = stateRef.current.turn;
+        const rolledVal = room.stateDice;
+        remoteRollRef.current = room.rollCount;
+        if (rolledVal !== null && seats[prevTurn]?.uid !== currentUid) {
+          sound.playDiceRoll();
+          setSeatDice((prev) => ({
+            ...prev,
+            [prevTurn]: {
+              value: rolledVal,
+              rollCount: (prev[prevTurn]?.rollCount || 0) + 1,
+              rolling: true,
+            },
+          }));
+          window.setTimeout(() => {
+            if (!mountedRef.current) return;
+            setSeatDice((prev) => ({
+              ...prev,
+              [prevTurn]: {
+                value: rolledVal,
+                rollCount: prev[prevTurn]?.rollCount || 1,
+                rolling: false,
+              },
+            }));
+          }, 620);
+        }
+      }
+
+      const remoteState = roomToLudoState(room);
+      const prevTurn = stateRef.current.turn;
+      if (remoteState.turn !== prevTurn || remoteState.phase !== stateRef.current.phase) {
+        deadlineRef.current = Date.now() + APP_CFG.turnMs;
+        setTimeLeftMs(APP_CFG.turnMs);
+      }
+      setGameState(remoteState);
+      stateRef.current = remoteState;
+      setVisualPieces(remoteState.pieces.map((row) => [...row]));
+      const nextKills = room.kills.slice(0, playerCount);
+      killsRef.current = nextKills;
+      setKills(nextKills);
+
+      if (room.status === 'finished' && !finishedRef.current) {
+        const wIdx =
+          room.stateWinner !== null
+            ? room.stateWinner
+            : Math.max(
+                0,
+                seats.findIndex((s) => s.uid === room.winnerUid)
+              );
+        const reason =
+          room.winnerUid && room.stateWinner === null
+            ? 'El oponente abandonó la mesa'
+            : isTimedMode
+              ? 'Tiempo finalizado'
+              : 'Completó las 4 fichas en la meta';
+        finalizeMatch(wIdx, reason, false);
+      }
+    });
+    return unsub;
+  }, [
+    isRemoteMatch,
+    roomId,
+    seats,
+    currentUid,
+    playerCount,
+    isTimedMode,
+    showFloatingSeatBubble,
+    finalizeMatch,
+  ]);
+
+  const handleSeatEmote = useCallback(
+    (seatIdx: number, emoji: string) => {
+      sound.unlockAudio();
+      sound.playEmote(emoji);
+      showFloatingSeatBubble(seatIdx, emoji, true);
+      setOpenEmojiSeatIdx(null);
+      if (isRemoteMatch && roomId) {
+        const s = seats[seatIdx] || seats[mySeatIndex];
+        void pushMatchRoomChatUpdate(roomId, {
+          lastChatId: `em-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          lastChatSenderIdx: seatIdx,
+          lastChatSenderName: s.name,
+          lastChatText: emoji,
+          lastChatIsEmoji: true,
+        });
+      }
+    },
+    [showFloatingSeatBubble, isRemoteMatch, roomId, seats, mySeatIndex]
+  );
 
   const pushBotChat = useCallback(
     (botSeat: PlayerSeatInfo | undefined, text: string, force = false) => {
@@ -225,22 +511,29 @@ export const GameView: React.FC<GameViewProps> = ({
       const now = Date.now();
       if (!force && now - lastBotChatRef.current < 3600) return;
       lastBotChatRef.current = now;
-      const big = isPureEmoji(text);
+      const safeText = maskProfanity(text);
+      if (!safeText) return;
+      const big = isPureEmoji(safeText);
       const msg: ChatMessage = {
         id: `bot-${now}-${Math.random()}`,
         senderName: botSeat.name,
         senderColor: botSeat.colorIndex,
         isMe: false,
-        text,
+        text: safeText,
         isBigEmoji: big,
         timestamp: now,
       };
       setChatMessages((prev) => [...prev.slice(-40), msg]);
       if (big) {
-        sound.playEmote(text);
-        showFloatingSeatEmote(botSeat.seatIndex, text);
+        sound.playEmote(safeText);
+        showFloatingSeatBubble(botSeat.seatIndex, safeText, true);
       } else {
         sound.playChatPop();
+        showFloatingSeatBubble(
+          botSeat.seatIndex,
+          formatTableBubbleText(safeText, 4, 24),
+          false
+        );
       }
 
       if (!chatOpenRef.current) {
@@ -250,51 +543,41 @@ export const GameView: React.FC<GameViewProps> = ({
         previewTimerRef.current = window.setTimeout(() => setPreviewMsg(null), 3000);
       }
     },
-    [showFloatingSeatEmote]
+    [showFloatingSeatBubble]
   );
 
-  const finalizeMatch = useCallback(
-    (winnerSeatIdx: number, reason: string, quitting = false) => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
-      sound.stopMusic();
-      const winnerSeat = seats[winnerSeatIdx];
-      const won = winnerSeatIdx === 0;
-      onFinishGame(won, winnerSeat.name, reason, quitting);
-
-      const cashStake = betKind === 'cash' ? stakeAmount : 0;
-      const pot = cashStake * playerCount;
-      const fee = Math.floor((pot * houseFeePct) / 100);
-      const netPrize = pot - fee;
-      const coinPrize = betKind === 'coins' ? stakeAmount * playerCount : 0;
-      const bonusCoins = calculateCoinReward(won, playerCount, cashStake, quitting);
-      const coinsEarned = (won ? coinPrize : 0) + bonusCoins;
-
-      if (won) {
-        sound.playWin();
-        setVictoryConfettiKey((k) => k + 1);
+  const syncRemoteTurn = useCallback(
+    async (
+      nextState: LudoState,
+      nextKills: number[],
+      nextRollCount: number,
+      finishedWinnerUid?: string
+    ): Promise<void> => {
+      if (!isRemoteMatch || !roomId) return;
+      const slots = ludoPiecesToSlots(nextState.pieces, isTimedMode);
+      const winnerIdx = nextState.winner;
+      const wUid =
+        finishedWinnerUid ??
+        (winnerIdx !== null ? seats[winnerIdx]?.uid || '' : '');
+      try {
+        await pushMatchRoomTurnUpdate(roomId, {
+          stateTurn: nextState.turn,
+          statePhase: nextState.phase,
+          stateDice: nextState.dice,
+          stateConsecutiveSixes: nextState.consecutiveSixes,
+          stateWinner: nextState.winner,
+          statePassed: nextState.passed,
+          ...slots,
+          kills: [...nextKills, 0, 0, 0, 0].slice(0, 4),
+          rollCount: nextRollCount,
+          status: nextState.phase === 'finished' || finishedWinnerUid ? 'finished' : 'playing',
+          winnerUid: wUid,
+        });
+      } catch {
+        // Handled cleanly by transaction retry or snapshot sync
       }
-
-      const title = won
-        ? '¡Ganaste!'
-        : quitting
-          ? 'Saliste de la mesa'
-          : `Ganó ${winnerSeat.name}`;
-
-      let body = reason;
-      if (betKind === 'cash') {
-        body = won
-          ? `Premio: +${formatCreditsLabel(netPrize)}\n${reason}`
-          : `Perdiste ${formatCreditsLabel(stakeAmount)}\n${reason}`;
-      } else if (betKind === 'coins') {
-        body = won
-          ? `Premio: 🪙 ${coinPrize} monedas\n${reason}`
-          : `Perdiste 🪙 ${stakeAmount} monedas\n${reason}`;
-      }
-
-      setResultModal({ won, title, body, coinsEarned });
     },
-    [seats, onFinishGame, betKind, stakeAmount, playerCount, houseFeePct]
+    [isRemoteMatch, roomId, isTimedMode, seats]
   );
 
   const executeMove = useCallback(
@@ -305,6 +588,8 @@ export const GameView: React.FC<GameViewProps> = ({
 
       const seatIdx = current.turn;
       const seat = seats[seatIdx];
+      if (isRemoteMatch && seat?.uid !== currentUid) return;
+
       const fromPos = current.pieces[seatIdx][pieceId];
       const steps = getStepSequence(
         fromPos,
@@ -342,7 +627,7 @@ export const GameView: React.FC<GameViewProps> = ({
       setVisualPieces(res.nextState.pieces.map((row) => [...row]));
 
       if (res.capturedTargets.length > 0) {
-        const humanWasKilled = res.capturedTargets.some((c) => c.seat === 0);
+        const humanWasKilled = res.capturedTargets.some((c) => c.seat === mySeatIndex);
         if (humanWasKilled) {
           sound.playDeath();
         } else {
@@ -364,7 +649,6 @@ export const GameView: React.FC<GameViewProps> = ({
               victimColor: cap.color,
             },
           ]);
-          appendLog(`💀 ${seat.name} eliminó a ${victimSeat.name}`, 'capture');
           setTimeout(() => {
             if (mountedRef.current) {
               setCaptureEvents((prev) => prev.filter((x) => x.id !== evId));
@@ -379,7 +663,7 @@ export const GameView: React.FC<GameViewProps> = ({
         });
       }
 
-      if (res.reachedGoal) {
+      if (res.reachedGoal && !isTimedMode) {
         sound.playGoal();
         setGoalConfettiKey((k) => k + 1);
         const finishPos = getArenaConfig(res.nextState).finishPos;
@@ -394,7 +678,6 @@ export const GameView: React.FC<GameViewProps> = ({
             finishedCount,
           },
         ]);
-        appendLog(`🎉 ¡${seat.name} metió una ficha a la meta! (${finishedCount}/4)`, 'goal');
         setTimeout(() => {
           if (mountedRef.current) {
             setGoalEvents((prev) => prev.filter((x) => x.id !== gId));
@@ -406,10 +689,8 @@ export const GameView: React.FC<GameViewProps> = ({
         }
       }
 
-      if (res.bonusTurn && res.nextState.phase !== 'finished') {
-        if (res.capturedTargets.length > 0 || res.reachedGoal) {
-          appendLog(`✨ ${seat.name} gana tiro extra.`, 'normal');
-        }
+      if (isRemoteMatch) {
+        await syncRemoteTurn(res.nextState, killsRef.current, remoteRollRef.current);
       }
 
       setIsAnimating(false);
@@ -417,14 +698,23 @@ export const GameView: React.FC<GameViewProps> = ({
       deadlineRef.current = Date.now() + APP_CFG.turnMs;
       setTimeLeftMs(APP_CFG.turnMs);
 
-      if (res.nextState.phase === 'finished' && res.nextState.winner !== null) {
+      if (!isTimedMode && res.nextState.phase === 'finished' && res.nextState.winner !== null) {
         const w = res.nextState.winner;
         setTimeout(() => {
           if (mountedRef.current) finalizeMatch(w, 'Completó las 4 fichas en la meta');
         }, 650);
       }
     },
-    [seats, appendLog, pushBotChat, finalizeMatch]
+    [
+      seats,
+      isRemoteMatch,
+      currentUid,
+      mySeatIndex,
+      isTimedMode,
+      pushBotChat,
+      syncRemoteTurn,
+      finalizeMatch,
+    ]
   );
 
   const executeRoll = useCallback(async () => {
@@ -434,72 +724,76 @@ export const GameView: React.FC<GameViewProps> = ({
 
     const seatIdx = current.turn;
     const seat = seats[seatIdx];
+    if (isRemoteMatch && seat?.uid !== currentUid) return;
+
     const rolled = rollDieValue();
 
     sound.unlockAudio();
     setDiceRolling(true);
     animatingRef.current = true;
-    setDiceDisplay(rolled);
-    setRollCount((c) => c + 1);
+    const nextRollCount = remoteRollRef.current + 1;
+    remoteRollRef.current = nextRollCount;
+    setSeatDice((prev) => ({
+      ...prev,
+      [seatIdx]: {
+        value: rolled,
+        rollCount: (prev[seatIdx]?.rollCount || 0) + 1,
+        rolling: true,
+      },
+    }));
     sound.playDiceRoll();
 
-    await new Promise((r) => setTimeout(r, 660));
+    await new Promise((r) => setTimeout(r, 640));
     if (!mountedRef.current || finishedRef.current) return;
 
     const next = applyRoll(current, rolled);
     setDiceRolling(false);
+    setSeatDice((prev) => ({
+      ...prev,
+      [seatIdx]: {
+        value: rolled,
+        rollCount: prev[seatIdx]?.rollCount || 1,
+        rolling: false,
+      },
+    }));
     animatingRef.current = false;
     setGameState(next);
     stateRef.current = next;
 
-    if (next.passed) {
-      if (rolled === 6 && current.consecutiveSixes >= 2) {
-        appendLog(`⚠️ ${seat.name} sacó tres 6 seguidos y pierde el turno.`, 'warn');
-      } else {
-        appendLog(`${seat.name} sacó ${rolled}: sin jugada, pasa el turno.`);
-      }
-    } else {
-      appendLog(`${seat.name} sacó ${rolled}.`);
-      if (rolled === 6 && seat.isBot && Math.random() < 0.45) {
-        pushBotChat(seat, pickRandom(BOT_CHAT_REACTIONS.rolledSix));
-      }
+    if (isRemoteMatch) {
+      syncRemoteTurn(next, killsRef.current, nextRollCount);
+    }
+
+    if (!next.passed && rolled === 6 && seat.isBot && Math.random() < 0.45) {
+      pushBotChat(seat, pickRandom(BOT_CHAT_REACTIONS.rolledSix));
     }
 
     deadlineRef.current = Date.now() + APP_CFG.turnMs;
     setTimeLeftMs(APP_CFG.turnMs);
-  }, [seats, appendLog, pushBotChat]);
+  }, [seats, isRemoteMatch, currentUid, syncRemoteTurn, pushBotChat]);
 
-  const activateAutoBot = useCallback(
-    (seatIdx: number, reasonText: string) => {
-      if (autoBotSeatsRef.current[seatIdx]) return;
-      const next = [...autoBotSeatsRef.current];
-      next[seatIdx] = true;
-      autoBotSeatsRef.current = next;
-      setAutoBotSeats(next);
-      appendLog(`🤖 ${seats[seatIdx].name}: ${reasonText}. Bot automático activado.`, 'warn');
-    },
-    [seats, appendLog]
-  );
+  const activateAutoBot = useCallback((seatIdx: number) => {
+    if (autoBotSeatsRef.current[seatIdx]) return;
+    const next = [...autoBotSeatsRef.current];
+    next[seatIdx] = true;
+    autoBotSeatsRef.current = next;
+    setAutoBotSeats(next);
+  }, []);
 
-  const reclaimControl = useCallback(
-    (seatIdx: number) => {
-      if (!autoBotSeatsRef.current[seatIdx]) return;
-      const next = [...autoBotSeatsRef.current];
-      next[seatIdx] = false;
-      autoBotSeatsRef.current = next;
-      setAutoBotSeats(next);
-      deadlineRef.current = Date.now() + APP_CFG.turnMs;
-      setTimeLeftMs(APP_CFG.turnMs);
-      appendLog(`👋 ${seats[seatIdx].name} retomó el control.`, 'normal');
-    },
-    [seats, appendLog]
-  );
+  const reclaimControl = useCallback((seatIdx: number) => {
+    if (!autoBotSeatsRef.current[seatIdx]) return;
+    const next = [...autoBotSeatsRef.current];
+    next[seatIdx] = false;
+    autoBotSeatsRef.current = next;
+    setAutoBotSeats(next);
+    deadlineRef.current = Date.now() + APP_CFG.turnMs;
+    setTimeLeftMs(APP_CFG.turnMs);
+  }, []);
 
   useEffect(() => {
     const onOffline = () => {
       if (offlineSinceRef.current === null) {
         offlineSinceRef.current = Date.now();
-        appendLog('📡 Sin conexión… Bot automático tras 30s.', 'warn');
       }
     };
     const onOnline = () => {
@@ -511,7 +805,7 @@ export const GameView: React.FC<GameViewProps> = ({
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
     };
-  }, [appendLog]);
+  }, []);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -528,18 +822,42 @@ export const GameView: React.FC<GameViewProps> = ({
           }
         }
         if (matchLeft <= 0) {
+          if (hasTimedKillTieOrZero(stateRef.current, killsRef.current)) {
+            matchDeadlineRef.current = Date.now() + 30000;
+            lastCountdownSecRef.current = null;
+            setMatchTimeLeftMs(30000);
+            setOvertimeBanner(true);
+            sound.playGoal();
+            window.setTimeout(() => {
+              if (mountedRef.current) setOvertimeBanner(false);
+            }, 3200);
+            return;
+          }
           const { winnerSeat, reason } = determineTimedWinner(stateRef.current, killsRef.current);
-          finalizeMatch(winnerSeat, reason);
+          if (isRemoteMatch) {
+            const finishedState: LudoState = {
+              ...stateRef.current,
+              phase: 'finished',
+              winner: winnerSeat,
+            };
+            void syncRemoteTurn(finishedState, killsRef.current, remoteRollRef.current).then(() => {
+              if (mountedRef.current) finalizeMatch(winnerSeat, reason);
+            });
+          } else {
+            finalizeMatch(winnerSeat, reason);
+          }
           return;
         }
       }
 
       if (
+        !isLocalMode &&
+        !isRemoteMatch &&
         offlineSinceRef.current !== null &&
         Date.now() - offlineSinceRef.current >= APP_CFG.turnMs &&
         !autoBotSeatsRef.current[0]
       ) {
-        activateAutoBot(0, 'desconexión >30s');
+        activateAutoBot(0);
       }
 
       if (animatingRef.current) return;
@@ -554,20 +872,25 @@ export const GameView: React.FC<GameViewProps> = ({
       setTimeLeftMs(left);
 
       if (left <= 0) {
-        activateAutoBot(cur.turn, 'sin actividad >30s');
-        deadlineRef.current = Date.now() + APP_CFG.turnMs;
+        if (isLocalMode || isRemoteMatch) {
+          deadlineRef.current = Date.now() + APP_CFG.turnMs;
+        } else {
+          activateAutoBot(cur.turn);
+          deadlineRef.current = Date.now() + APP_CFG.turnMs;
+        }
       }
     }, 200);
 
     return () => window.clearInterval(interval);
-  }, [seats, isTimedMode, activateAutoBot, finalizeMatch]);
+  }, [seats, isTimedMode, isLocalMode, isRemoteMatch, activateAutoBot, syncRemoteTurn, finalizeMatch]);
 
-  // Auto-move when a human player only has ONE legal piece that can move
+  // Auto-move when the local controlling human player only has ONE legal piece that can move
   useEffect(() => {
     if (finishedRef.current || isAnimating || diceRolling) return;
     if (gameState.phase !== 'move') return;
     const activeSeat = seats[gameState.turn];
     if (!activeSeat || activeSeat.isBot || autoBotSeats[activeSeat.seatIndex]) return;
+    if (isRemoteMatch && activeSeat.uid !== currentUid) return;
 
     const ids = legalMoves(gameState);
     if (ids.length === 1) {
@@ -579,7 +902,7 @@ export const GameView: React.FC<GameViewProps> = ({
       }, 240);
       return () => window.clearTimeout(timer);
     }
-  }, [gameState, isAnimating, diceRolling, seats, autoBotSeats, executeMove]);
+  }, [gameState, isAnimating, diceRolling, seats, autoBotSeats, isRemoteMatch, currentUid, executeMove]);
 
   // Bot & Auto-Bot turn execution
   useEffect(() => {
@@ -612,6 +935,7 @@ export const GameView: React.FC<GameViewProps> = ({
           activeSeat &&
           !activeSeat.isBot &&
           !autoBotSeatsRef.current[activeSeat.seatIndex] &&
+          (!isRemoteMatch || activeSeat.uid === currentUid) &&
           cur.phase === 'roll' &&
           !animatingRef.current
         ) {
@@ -622,29 +946,49 @@ export const GameView: React.FC<GameViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [seats, executeRoll]);
+  }, [seats, isRemoteMatch, currentUid, executeRoll]);
 
-  const handleSendChat = (text: string, isBigEmoji = false) => {
+  const handleSendChat = (text: string, isBigEmoji = false, senderSeatIdx = mySeatIndex) => {
+    const safeText = maskProfanity(text);
+    if (!safeText) return;
+    const senderSeat = seats[senderSeatIdx] || seats[mySeatIndex];
     const now = Date.now();
-    const big = isBigEmoji || isPureEmoji(text);
+    const big = isBigEmoji || isPureEmoji(safeText);
+    const chatId = `me-${now}-${Math.random().toString(36).slice(2, 6)}`;
+
     setChatMessages((prev) => [
       ...prev.slice(-40),
       {
-        id: `me-${now}`,
-        senderName: playerName,
-        senderColor: seats[0].colorIndex,
-        isMe: true,
-        text,
+        id: chatId,
+        senderName: senderSeat.name,
+        senderColor: senderSeat.colorIndex,
+        isMe: senderSeat.seatIndex === mySeatIndex,
+        text: safeText,
         isBigEmoji: big,
         timestamp: now,
       },
     ]);
     sound.unlockAudio();
     if (big) {
-      sound.playEmote(text);
-      showFloatingSeatEmote(0, text);
+      sound.playEmote(safeText);
+      showFloatingSeatBubble(senderSeat.seatIndex, safeText, true);
     } else {
       sound.playChatPop();
+      showFloatingSeatBubble(
+        senderSeat.seatIndex,
+        formatTableBubbleText(safeText, 4, 24),
+        false
+      );
+    }
+
+    if (isRemoteMatch && roomId) {
+      void pushMatchRoomChatUpdate(roomId, {
+        lastChatId: chatId,
+        lastChatSenderIdx: senderSeat.seatIndex,
+        lastChatSenderName: senderSeat.name,
+        lastChatText: big ? safeText : formatTableBubbleText(safeText, 4, 24),
+        lastChatIsEmoji: big,
+      });
     }
 
     const bots = seats.filter((s) => s.isBot);
@@ -680,44 +1024,295 @@ export const GameView: React.FC<GameViewProps> = ({
     setShowLeaveConfirm(true);
   };
 
-  const hasStake = betKind !== 'free' && stakeAmount > 0;
+  const hasStake = !isLocalMode && betKind !== 'free' && stakeAmount > 0;
 
-  const confirmLeaveAction = () => {
+  const confirmLeaveAction = async () => {
     setShowLeaveConfirm(false);
+    if (isRemoteMatch && roomId) {
+      const otherSeat = seats.find((s) => s.uid !== currentUid) || seats[0];
+      if (otherSeat && otherSeat.uid !== currentUid) {
+        const finishedState: LudoState = {
+          ...stateRef.current,
+          phase: 'finished',
+          winner: otherSeat.seatIndex,
+        };
+        await syncRemoteTurn(finishedState, killsRef.current, remoteRollRef.current, otherSeat.uid);
+        finalizeMatch(otherSeat.seatIndex, 'Abandonaste la mesa', true);
+        return;
+      }
+    }
     if (hasStake) {
-      finalizeMatch(1, 'Abandonaste la mesa', true);
+      const loserFallbackWinner = mySeatIndex === 0 ? 1 : 0;
+      finalizeMatch(loserFallbackWinner, 'Abandonaste la mesa', true);
     } else {
       finishedRef.current = true;
       onGoHome();
     }
   };
 
-  const currentSeat = seats[gameState.turn];
+  const currentSeat = seats[gameState.turn] || seats[0];
   const isSeatBot = currentSeat && (currentSeat.isBot || autoBotSeats[currentSeat.seatIndex]);
-  const isHumanTurn = currentSeat && !isSeatBot && gameState.phase !== 'finished';
-  const canRoll = isHumanTurn && gameState.phase === 'roll' && !isAnimating && !diceRolling;
-  const canMove = isHumanTurn && gameState.phase === 'move' && !isAnimating && !diceRolling;
+  const isMyControlTurn =
+    currentSeat &&
+    !isSeatBot &&
+    gameState.phase !== 'finished' &&
+    (!isRemoteMatch || currentSeat.uid === currentUid);
+  const canRoll = isMyControlTurn && gameState.phase === 'roll' && !isAnimating && !diceRolling;
+  const canMove = isMyControlTurn && gameState.phase === 'move' && !isAnimating && !diceRolling;
   const activeAutoBotSeatIdx = autoBotSeats.findIndex(Boolean);
   const timerPct = Math.min(100, Math.max(0, (timeLeftMs / APP_CFG.turnMs) * 100));
   const secondsLeft = Math.ceil(timeLeftMs / 1000);
-  const isLowTime = isHumanTurn && timerPct < 30;
+  const isLowTime = isMyControlTurn && timerPct < 30;
 
-  const ringCircumference = 100.53;
-  const ringOffset = ringCircumference * (1 - (isHumanTurn ? timerPct / 100 : 1));
+  const avatarRingCirc = 94.25; // 2 * pi * 15
+  const avatarRingOffset = avatarRingCirc * (1 - (isMyControlTurn ? timerPct / 100 : 1));
 
-  const coinPrize = betKind === 'coins' ? stakeAmount * playerCount : 0;
-
+  const coinPrize = !isLocalMode && betKind === 'coins' ? stakeAmount * playerCount : 0;
   const matchSecsTotal = Math.ceil(matchTimeLeftMs / 1000);
   const matchMM = String(Math.floor(matchSecsTotal / 60)).padStart(2, '0');
   const matchSS = String(matchSecsTotal % 60).padStart(2, '0');
   const isLowMatchTime = isTimedMode && matchSecsTotal <= 20;
 
+  // Unified Ludo Club-style Corner Pod strictly OUTSIDE the board corners
+  const renderCornerPod = (colorIdx: number, isTopRow: boolean, side: 'left' | 'right') => {
+    const seat = seats.find((s) => s.colorIndex === colorIdx);
+    if (!seat) return <div aria-hidden="true" className="min-h-[58px]" />;
+
+    const isTurn = gameState.turn === seat.seatIndex && gameState.phase !== 'finished';
+    const seatCanRoll = isTurn && canRoll;
+    const seatRollState = seatDice[seat.seatIndex] || {
+      value: isTurn ? gameState.dice : null,
+      rollCount: 0,
+      rolling: false,
+    };
+    const finishPos = getArenaConfig(gameState).finishPos;
+    const finishedCount = gameState.pieces[seat.seatIndex].filter((p) => p === finishPos).length;
+    const liveBubble = seatBubbles[seat.seatIndex];
+    const emojiPickerOpen = openEmojiSeatIdx === seat.seatIndex;
+    const isControllable = isLocalMode || seat.seatIndex === mySeatIndex;
+    const seatDiceSkin = seat.diceStyle || (seat.seatIndex === mySeatIndex ? diceStyle : 'marfil');
+    const teamColor = COL_HEX[seat.colorIndex];
+
+    const diceNode = (
+      <div
+        className={`shrink-0 transition-transform duration-200 ${
+          isTurn ? 'scale-105' : 'opacity-80 scale-95'
+        }`}
+      >
+        <Dice3D
+          compact
+          value={seatRollState.value}
+          rollCount={seatRollState.rollCount}
+          rolling={seatRollState.rolling}
+          canRoll={seatCanRoll}
+          diceStyle={seatDiceSkin}
+          accentColor={teamColor}
+          onRoll={() => {
+            if (seatCanRoll) executeRoll();
+          }}
+        />
+      </div>
+    );
+
+    const playerInfoNode = (
+      <div
+        className={`flex min-w-0 flex-1 items-center gap-1.5 ${
+          side === 'right' ? 'flex-row-reverse text-right' : ''
+        }`}
+      >
+        {/* Avatar with Turn Countdown Ring */}
+        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center">
+          <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 36 36">
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              stroke="rgba(255,255,255,0.16)"
+              strokeWidth="2.6"
+            />
+            {isTurn && (
+              <circle
+                cx="18"
+                cy="18"
+                r="15"
+                fill="none"
+                stroke={isLowTime ? '#ff6b6b' : '#ffd166'}
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={avatarRingCirc}
+                strokeDashoffset={isMyControlTurn ? avatarRingOffset : 0}
+                className="transition-all duration-200"
+              />
+            )}
+          </svg>
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-full text-xs shadow-inner ring-2 ring-white/90"
+            style={{ background: teamColor }}
+          >
+            {seat.avatar}
+          </span>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div
+            className={`flex items-center gap-1 text-[11px] font-extrabold text-white leading-tight ${
+              side === 'right' ? 'justify-end' : ''
+            }`}
+          >
+            <span className="truncate">{seat.name}</span>
+            {autoBotSeats[seat.seatIndex] && (
+              <span className="shrink-0 rounded bg-[#ffd166] px-1 text-[8px] font-black text-[#2a1b00]">
+                AUTO
+              </span>
+            )}
+          </div>
+          <div
+            className={`mt-0.5 flex items-center gap-1 text-[10px] font-bold tabular-nums leading-none ${
+              side === 'right' ? 'justify-end' : ''
+            }`}
+          >
+            {isTimedMode ? (
+              <span className="inline-flex items-center gap-0.5 text-[#ff9aa2]">
+                <Skull className="h-2.5 w-2.5" />
+                {kills[seat.seatIndex] || 0}
+              </span>
+            ) : (
+              <span className="text-[#ffd166]">{finishedCount}/4 ★</span>
+            )}
+            {isTurn && (
+              <span
+                className="rounded px-1 py-0.5 text-[8.5px] font-black uppercase text-white"
+                style={{ background: teamColor }}
+              >
+                {gameState.phase === 'roll'
+                  ? isMyControlTurn
+                    ? `${secondsLeft}s`
+                    : 'Turno'
+                  : `#${gameState.dice}`}
+              </span>
+            )}
+            {isControllable && (
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenEmojiSeatIdx((prev) =>
+                    prev === seat.seatIndex ? null : seat.seatIndex
+                  )
+                }
+                aria-label={`Emojis de ${seat.name}`}
+                className={`inline-flex h-5 w-5 items-center justify-center rounded-md border text-[11px] transition active:scale-90 cursor-pointer ${
+                  emojiPickerOpen
+                    ? 'border-[#ffd166] bg-[#ffd166] text-[#2a1b00]'
+                    : 'border-white/20 bg-black/35 text-white hover:bg-white/15'
+                }`}
+              >
+                😄
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+
+    return (
+      <div className={`relative flex flex-col ${emojiPickerOpen ? 'z-50' : 'z-30'}`}>
+        <div
+          className={`relative flex min-h-[58px] items-center justify-between gap-1.5 rounded-2xl border-2 px-2 py-1.5 transition-all ${
+            isTurn
+              ? 'bg-[#0f4a2f]/95 ring-2 ring-[#ffd166]/80 shadow-lg'
+              : 'border-white/12 bg-[#072b1c]/85 opacity-88'
+          }`}
+          style={{
+            borderColor: isTurn ? '#ffd166' : `${teamColor}66`,
+            boxShadow: isTurn ? `0 0 20px ${teamColor}66` : undefined,
+          }}
+        >
+          {side === 'left' ? (
+            <>
+              {playerInfoNode}
+              {diceNode}
+            </>
+          ) : (
+            <>
+              {diceNode}
+              {playerInfoNode}
+            </>
+          )}
+
+          {/* Floating Emoji OR Speech Bubble Popover directly above/below corner */}
+          <AnimatePresence>
+            {liveBubble && (
+              <motion.div
+                key={liveBubble.id}
+                initial={{ opacity: 0, scale: 0.4, y: isTopRow ? 6 : -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.7 }}
+                transition={{ duration: 0.2 }}
+                className={`pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 shadow-2xl ${
+                  isTopRow ? '-bottom-10' : '-top-10'
+                } ${
+                  liveBubble.isEmoji
+                    ? 'rounded-2xl border-2 border-[#ffd166] bg-[#06281a]/95 px-2.5 py-0.5 text-3xl leading-none'
+                    : 'max-w-[168px] truncate whitespace-nowrap rounded-2xl border-2 bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#0f291e]'
+                }`}
+                style={liveBubble.isEmoji ? undefined : { borderColor: teamColor }}
+              >
+                {liveBubble.text}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Collapsible Square Animated Emoji Deck */}
+        <AnimatePresence>
+          {emojiPickerOpen && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: isTopRow ? -6 : 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: isTopRow ? -6 : 6 }}
+              transition={{ duration: 0.14 }}
+              className={`absolute z-50 w-[212px] rounded-2xl border border-[#ffd166]/65 bg-[#06281a]/96 p-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md ${
+                isTopRow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+              } ${side === 'right' ? 'right-0' : 'left-0'}`}
+            >
+              <div className="grid grid-cols-4 gap-1.5">
+                {BIG_EMOTES.map((item, idx) => (
+                  <motion.button
+                    key={item.emoji}
+                    type="button"
+                    whileHover={{ scale: 1.08, rotate: [-4, 4, 0] }}
+                    whileTap={{ scale: 0.86 }}
+                    onClick={() => handleSeatEmote(seat.seatIndex, item.emoji)}
+                    aria-label={item.label}
+                    className="flex aspect-square items-center justify-center rounded-xl border-2 border-[#ffd166]/30 bg-gradient-to-b from-white/14 to-white/[0.04] text-2xl shadow hover:border-[#ffd166] hover:bg-[#ffd166]/20 cursor-pointer"
+                  >
+                    <motion.span
+                      animate={{ scale: [1, 1.1, 1] }}
+                      transition={{
+                        repeat: Infinity,
+                        repeatDelay: 1.8 + (idx % 3) * 0.4,
+                        duration: 0.5,
+                      }}
+                    >
+                      {item.emoji}
+                    </motion.span>
+                  </motion.button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  };
+
   return (
-    <div className="fixed inset-0 z-40 flex h-[100dvh] flex-col overflow-hidden bg-[radial-gradient(900px_500px_at_15%_-10%,#15714a_0%,transparent_60%),radial-gradient(800px_450px_at_100%_0%,#7a0f1f_0%,transparent_55%),linear-gradient(180deg,#06301f,#02150d_90%)] px-2.5 pb-2 pt-3.5 lg:block lg:h-auto lg:min-h-screen lg:overflow-y-auto lg:px-5 lg:pb-12 lg:pt-6">
-      {/* Victory Confetti */}
+    <div className="fixed inset-0 z-40 flex h-[100dvh] flex-col overflow-hidden bg-[radial-gradient(900px_500px_at_15%_-10%,#15714a_0%,transparent_60%),radial-gradient(800px_450px_at_100%_0%,#7a0f1f_0%,transparent_55%),linear-gradient(180deg,#06301f,#02150d_90%)] px-2 pb-2 pt-3 lg:overflow-y-auto lg:px-5 lg:pb-8 lg:pt-5">
+      <Snowfall zClass="z-[1]" />
       <ConfettiCanvas triggerKey={victoryConfettiKey} mode="victory" />
 
-      <div className="mx-auto flex h-full w-full max-w-[1140px] flex-col justify-center gap-2 lg:block">
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-[600px] flex-col justify-between gap-1.5">
         {/* Top Bar */}
         <div className="flex shrink-0 items-center justify-between gap-2">
           <button
@@ -742,7 +1337,9 @@ export const GameView: React.FC<GameViewProps> = ({
                 {matchMM}:{matchSS}
               </span>
             )}
-            {betKind === 'cash' ? (
+            {isLocalMode ? (
+              <span className="truncate">📱 Local</span>
+            ) : betKind === 'cash' ? (
               <span className="inline-flex items-center gap-1 truncate">
                 <CreditIcon className="h-4 w-4" />
                 <span>{formatCreditsLabel(stakeAmount)}</span>
@@ -756,7 +1353,6 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Mobile Emote Launcher */}
             <button
               type="button"
               onClick={() => {
@@ -777,7 +1373,6 @@ export const GameView: React.FC<GameViewProps> = ({
               <Smile className="h-4 w-4" />
             </button>
 
-            {/* Mobile Messenger Chat Bubble Launcher */}
             <button
               type="button"
               onClick={() => {
@@ -797,15 +1392,6 @@ export const GameView: React.FC<GameViewProps> = ({
                   {unreadCount}
                 </span>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowMobileLog(true)}
-              aria-label="Historial"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white lg:hidden cursor-pointer"
-            >
-              <History className="h-4 w-4 text-[#ffd166]" />
             </button>
 
             <button
@@ -837,254 +1423,71 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
         </div>
 
-        {/* Main Responsive Layout */}
-        <div className="flex flex-col gap-2 lg:mt-3 lg:grid lg:grid-cols-[minmax(0,1.22fr)_minmax(0,0.88fr)] lg:items-start lg:gap-5">
-          {/* Players + Board */}
-          <div className="flex flex-col gap-2">
-            {/* Compact Player Strip with Live Floating Big Emotes */}
-            <div
-              className={`relative z-30 grid shrink-0 gap-1.5 sm:gap-2 ${
-                playerCount === 2
-                  ? 'grid-cols-2'
-                  : playerCount === 3
-                    ? 'grid-cols-3'
-                    : 'grid-cols-4'
-              }`}
+        {/* +30s Overtime Alert Banner */}
+        <AnimatePresence>
+          {overtimeBanner && (
+            <motion.div
+              initial={{ opacity: 0, y: -12, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12 }}
+              className="mx-auto rounded-full border-2 border-[#ffd166] bg-[#8e0c20]/95 px-4 py-1 text-center text-xs font-black text-white shadow-xl"
             >
-              {seats.map((seat) => {
-                const isActive = gameState.turn === seat.seatIndex && gameState.phase !== 'finished';
-                const finishPos = getArenaConfig(gameState).finishPos;
-                const finishedCount = gameState.pieces[seat.seatIndex].filter(
-                  (p) => p === finishPos
-                ).length;
-                const liveEmote = seatEmotes[seat.seatIndex];
-                return (
-                  <div
-                    key={seat.seatIndex}
-                    className={`relative flex items-center rounded-xl border px-2 py-1 transition-all sm:py-1.5 ${
-                      isActive
-                        ? 'border-[#ffd166] bg-[#0f4a2f] shadow-[0_0_14px_rgba(255,209,102,0.28)]'
-                        : 'border-white/10 bg-[#072b1c]/85'
-                    }`}
-                  >
-                    <div
-                      className={`flex w-full min-w-0 items-center gap-1.5 sm:gap-2 ${
-                        isActive ? 'opacity-100' : 'opacity-65'
-                      }`}
-                    >
-                      <span
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs shadow-inner ring-2 ring-white/80 sm:h-7 sm:w-7 sm:text-sm"
-                        style={{ background: COL_HEX[seat.colorIndex] }}
-                      >
-                        {seat.avatar}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1 truncate text-[10.5px] font-bold text-white leading-tight sm:text-xs">
-                          <span className="truncate">{seat.name}</span>
-                          {autoBotSeats[seat.seatIndex] && (
-                            <span className="shrink-0 rounded bg-[#ffd166] px-1 text-[8px] font-black text-[#2a1b00]">
-                              AUTO
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#ffd166] tabular-nums leading-tight">
-                          {isTimedMode ? (
-                            <span className="inline-flex items-center gap-0.5 text-[#ff9aa2]">
-                              <Skull className="h-2.5 w-2.5" />
-                              {kills[seat.seatIndex] || 0}
-                            </span>
-                          ) : null}
-                          <span>{finishedCount}/4 ★</span>
-                        </div>
-                      </div>
-                    </div>
+              ⚔️ ¡Tiempo extra +30s! ¡A matar!
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-                    {/* Floating Large Emote Popover (always above board) */}
-                    <AnimatePresence>
-                      {liveEmote && (
-                        <motion.div
-                          key={liveEmote.id}
-                          initial={{ opacity: 0, scale: 0.4, y: 6 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.7, y: -8 }}
-                          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                          className="pointer-events-none absolute -bottom-11 left-1/2 z-50 -translate-x-1/2 rounded-2xl border-2 border-[#ffd166] bg-[#06281a]/95 px-2.5 py-1 text-4xl leading-none shadow-2xl"
-                        >
-                          {liveEmote.text}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Responsive Square Board: Tightly sized so mobile has zero scroll & zero dead gaps */}
-            <div className="relative z-10 mx-auto w-full max-w-[min(calc(100vw-20px),calc(100dvh-202px))] lg:max-w-[575px]">
-              <LudoBoard
-                state={{ ...gameState, pieces: visualPieces }}
-                canInteract={canMove}
-                hoppingPieceKey={hoppingPieceKey}
-                hopPulseTick={hopPulseTick}
-                captureEvents={captureEvents}
-                goalEvents={goalEvents}
-                goalConfettiKey={goalConfettiKey}
-                boardTheme={boardTheme}
-                pieceStyle={pieceStyle}
-                onSelectPiece={(id) => executeMove(id)}
-              />
-            </div>
+        {/* Unified Ludo Club-Style Table: Top Corners -> Unobstructed Board -> Bottom Corners */}
+        <div className="flex flex-1 flex-col justify-center gap-2">
+          {/* Top Row (strictly ABOVE board): Verde (1) left, Amarillo (2) right */}
+          <div className="grid grid-cols-2 gap-2">
+            {renderCornerPod(1, true, 'left')}
+            {renderCornerPod(2, true, 'right')}
           </div>
 
-          {/* Right/Bottom Compact Turn + Hourglass Chronometer + Pressable 3D Dice Dock */}
-          <div className="shrink-0 space-y-3">
-            <div className="rounded-[18px] border border-[#ffd166]/45 bg-gradient-to-r from-[#0a3823]/95 via-[#0b3c26]/95 to-[#2b0b12]/95 px-3 py-2 shadow-xl backdrop-blur-md sm:p-4">
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#ffd166] sm:text-xs">
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white"
-                      style={{ background: COL_HEX[currentSeat.colorIndex] }}
-                    />
-                    <span className="truncate">
-                      {currentSeat.name} · {COLOR_NAMES[currentSeat.colorIndex]}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 truncate font-display text-base font-bold text-white leading-tight sm:text-xl">
-                    {isHumanTurn
-                      ? gameState.phase === 'roll'
-                        ? opponentMode === 'local'
-                          ? `Turno: ${currentSeat.name}`
-                          : 'Tira el dado'
-                        : 'Mueve una ficha'
-                      : autoBotSeats[currentSeat.seatIndex]
-                        ? `🤖 Bot: ${currentSeat.name}`
-                        : `Turno: ${currentSeat.name}`}
-                  </div>
-                  <div className="mt-0.5 truncate text-[11px] text-[#bfe0cd] sm:text-xs">
-                    {diceRolling
-                      ? 'Girando…'
-                      : isAnimating
-                        ? 'Moviendo…'
-                        : isHumanTurn
-                          ? gameState.phase === 'roll'
-                            ? 'Toca el dado 3D'
-                            : `Sacaste ${gameState.dice} · elige ficha`
-                          : autoBotSeats[currentSeat.seatIndex]
-                            ? 'Bot automático activo…'
-                            : 'Esperando…'}
-                  </div>
-                </div>
-
-                {/* Compact Hourglass Chronometer + 3D Dice */}
-                <div className="flex shrink-0 items-center gap-2">
-                  <div
-                    className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-1 ${
-                      isLowTime
-                        ? 'border-[#ff6b6b]/60 bg-[#5c121b]/70'
-                        : 'border-white/15 bg-black/30'
-                    }`}
-                    title="Tiempo restante para mover"
-                  >
-                    <div className="relative flex h-8 w-8 items-center justify-center sm:h-9 sm:w-9">
-                      <svg className="h-full w-full -rotate-90" viewBox="0 0 40 40">
-                        <circle
-                          cx="20"
-                          cy="20"
-                          r="16"
-                          fill="none"
-                          stroke="rgba(255,255,255,0.14)"
-                          strokeWidth="3.5"
-                        />
-                        <circle
-                          cx="20"
-                          cy="20"
-                          r="16"
-                          fill="none"
-                          stroke={isLowTime ? '#ff6b6b' : isHumanTurn ? '#5ee69a' : '#ffd166'}
-                          strokeWidth="3.5"
-                          strokeLinecap="round"
-                          strokeDasharray={ringCircumference}
-                          strokeDashoffset={ringOffset}
-                          className="transition-all duration-200"
-                        />
-                      </svg>
-                      <Hourglass
-                        className={`absolute h-3.5 w-3.5 ${
-                          isHumanTurn ? 'hourglass-tick' : ''
-                        } ${isLowTime ? 'text-[#ff8a8a]' : 'text-[#ffd166]'}`}
-                      />
-                    </div>
-                    <span
-                      className={`mt-0.5 text-[10px] font-extrabold tabular-nums leading-none ${
-                        isLowTime ? 'text-[#ff8a8a]' : 'text-[#e8f8ef]'
-                      }`}
-                    >
-                      {isHumanTurn ? `${secondsLeft}s` : 'IA'}
-                    </span>
-                  </div>
-
-                  <Dice3D
-                    value={diceDisplay}
-                    rollCount={rollCount}
-                    rolling={diceRolling}
-                    canRoll={canRoll}
-                    diceStyle={diceStyle}
-                    accentColor={COL_HEX[currentSeat.colorIndex]}
-                    onRoll={executeRoll}
-                  />
-                </div>
-              </div>
-
-              {activeAutoBotSeatIdx >= 0 && (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#ffd166]/45 bg-[#ffd166]/15 px-2.5 py-1.5 text-xs">
-                  <span className="flex items-center gap-1.5 font-bold text-[#ffd166]">
-                    <Bot className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">
-                      Bot automático ({seats[activeAutoBotSeatIdx].name})
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => reclaimControl(activeAutoBotSeatIdx)}
-                    className="shrink-0 rounded-lg bg-[#ffd166] px-2.5 py-1 text-[11px] font-extrabold text-[#2a1b00] shadow active:scale-95 cursor-pointer"
-                  >
-                    Retomar control
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Desktop Event Log */}
-            <div className="hidden rounded-[20px] border border-white/15 bg-white/[0.08] p-4 shadow-xl backdrop-blur-md lg:block">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-white">🎄 Crónica de la mesa</h3>
-                <span className="text-xs text-[#bfe0cd]">Casillas ★ seguras</span>
-              </div>
-              <div className="mt-2.5 max-h-[250px] space-y-1.5 overflow-y-auto pr-1 text-sm">
-                {logs.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`rounded-lg px-2.5 py-1.5 ${
-                      item.tone === 'capture'
-                        ? 'bg-[#c8102e]/25 text-[#ffd5da] font-semibold'
-                        : item.tone === 'goal'
-                          ? 'bg-[#ffd166]/20 text-[#ffe8a3] font-semibold'
-                          : item.tone === 'warn'
-                            ? 'bg-amber-500/20 text-amber-200'
-                            : 'bg-black/20 text-[#d8f3e3]'
-                    }`}
-                  >
-                    {item.text}
-                  </div>
-                ))}
-              </div>
-            </div>
+          {/* Unobstructed Center Square Board */}
+          <div className="relative z-10 mx-auto w-full max-w-[min(calc(100vw-16px),calc(100dvh-248px))] sm:max-w-[520px]">
+            <LudoBoard
+              state={{ ...gameState, pieces: visualPieces }}
+              canInteract={canMove}
+              hoppingPieceKey={hoppingPieceKey}
+              hopPulseTick={hopPulseTick}
+              captureEvents={captureEvents}
+              goalEvents={goalEvents}
+              goalConfettiKey={goalConfettiKey}
+              boardTheme={boardTheme}
+              pieceStyle={pieceStyle}
+              onSelectPiece={(id) => executeMove(id)}
+            />
           </div>
+
+          {/* Bottom Row (strictly BELOW board): Rojo (0) left, Azul (3) right */}
+          <div className="grid grid-cols-2 gap-2">
+            {renderCornerPod(0, false, 'left')}
+            {renderCornerPod(3, false, 'right')}
+          </div>
+
+          {activeAutoBotSeatIdx >= 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#ffd166]/45 bg-[#ffd166]/15 px-3 py-1.5 text-xs">
+              <span className="flex items-center gap-1.5 font-bold text-[#ffd166]">
+                <Bot className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  Bot automático ({seats[activeAutoBotSeatIdx].name})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => reclaimControl(activeAutoBotSeatIdx)}
+                className="shrink-0 rounded-lg bg-[#ffd166] px-2.5 py-1 text-[11px] font-extrabold text-[#2a1b00] shadow active:scale-95 cursor-pointer"
+              >
+                Retomar control
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Messenger-style Chat & Big Emotes Popover + Desktop Bubble */}
+      {/* Messenger-style Chat & Animated Square Emotes Popover + Desktop Bubble */}
       <ChatBubble
         messages={chatMessages}
         seats={seats}
@@ -1092,46 +1495,13 @@ export const GameView: React.FC<GameViewProps> = ({
         activeTab={chatTab}
         unreadCount={unreadCount}
         previewMsg={previewMsg}
+        isLocalMode={isLocalMode}
+        activeSenderSeatIdx={chatSenderSeatIdx}
+        onSelectSenderSeat={setChatSenderSeatIdx}
         onSetOpen={setChatOpen}
         onSetTab={setChatTab}
         onSendMessage={handleSendChat}
       />
-
-      {/* Mobile Log Drawer Modal */}
-      {showMobileLog && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 backdrop-blur-sm lg:hidden">
-          <div className="w-full max-w-[440px] rounded-[22px] border border-[#ffd166]/50 bg-[#072b1c] p-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <h3 className="text-base font-bold text-white">🎄 Crónica de la mesa</h3>
-              <button
-                type="button"
-                onClick={() => setShowMobileLog(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="mt-3 max-h-[45vh] space-y-1.5 overflow-y-auto text-xs">
-              {logs.map((item) => (
-                <div
-                  key={item.id}
-                  className={`rounded-lg px-2.5 py-1.5 ${
-                    item.tone === 'capture'
-                      ? 'bg-[#c8102e]/25 text-[#ffd5da] font-semibold'
-                      : item.tone === 'goal'
-                        ? 'bg-[#ffd166]/20 text-[#ffe8a3] font-semibold'
-                        : item.tone === 'warn'
-                          ? 'bg-amber-500/20 text-amber-200'
-                          : 'bg-black/20 text-[#d8f3e3]'
-                  }`}
-                >
-                  {item.text}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Leave Confirmation Modal */}
       {showLeaveConfirm && (
@@ -1140,9 +1510,9 @@ export const GameView: React.FC<GameViewProps> = ({
             <div className="text-4xl">{hasStake ? '⚠️' : '🎲'}</div>
             <h2 className="mt-2 text-xl font-bold text-white">¿Salir de la mesa?</h2>
             <p className="mt-2 text-sm text-[#e4f7ea]">
-              {betKind === 'cash'
+              {hasStake && betKind === 'cash'
                 ? `Perderás tu apuesta de ${formatCreditsLabel(stakeAmount)}.`
-                : betKind === 'coins'
+                : hasStake && betKind === 'coins'
                   ? `Perderás ${stakeAmount} 🪙.`
                   : 'Volverás al inicio.'}
             </p>
@@ -1172,9 +1542,7 @@ export const GameView: React.FC<GameViewProps> = ({
           <div className="w-full max-w-[420px] rounded-[24px] border-2 border-[#ffd166] bg-gradient-to-b from-[#14603c] to-[#0a3a25] p-6 text-center shadow-2xl">
             <div className="text-5xl">{resultModal.won ? '🏆' : '🎲'}</div>
             <h2 className="mt-2 text-2xl font-bold text-white">{resultModal.title}</h2>
-            <p className="mt-2 whitespace-pre-line text-sm text-[#e4f7ea]">
-              {resultModal.body}
-            </p>
+            <p className="mt-2 whitespace-pre-line text-sm text-[#e4f7ea]">{resultModal.body}</p>
             {resultModal.coinsEarned > 0 && (
               <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#ffd166]/60 bg-[#ffd166]/20 px-4 py-1.5 text-sm font-extrabold text-[#ffd166]">
                 <span>🪙 +{resultModal.coinsEarned} Monedas</span>

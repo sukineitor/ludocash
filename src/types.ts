@@ -8,7 +8,7 @@ export type AppScreen =
   | 'rank'
   | 'account';
 export type PlayerCount = 2 | 3 | 4;
-export type TableOpponentMode = 'bots' | 'local';
+export type TableOpponentMode = 'online' | 'friends' | 'bots' | 'local';
 export type GameMode = 'classic' | 'timed_3' | 'timed_5';
 export type BetKind = 'free' | 'coins' | 'cash';
 export type KycStatus = 'none' | 'pending' | 'verified';
@@ -37,7 +37,41 @@ export type BoardThemeId =
   | 'negro'
   | 'estrellas'
   | 'magnetico'
-  | 'estadio';
+  | 'estadio'
+  | 'basquet'
+  | 'voley'
+  | 'tenis'
+  | 'boxeo'
+  | 'natacion'
+  | 'ciclismo'
+  | 'mundial_oro'
+  | 'mundial_plata'
+  | 'bandera_peru'
+  | 'bandera_argentina'
+  | 'bandera_brasil'
+  | 'bandera_espana'
+  | 'bandera_mexico'
+  | 'bandera_colombia'
+  | 'bandera_chile'
+  | 'bandera_ecuador'
+  | 'bandera_uruguay'
+  | 'bandera_corea'
+  | 'bandera_japon'
+  | 'bandera_francia'
+  | 'bandera_alemania'
+  | 'bandera_italia'
+  | 'bandera_eeuu'
+  | 'anime_ki'
+  | 'anime_ninja'
+  | 'anime_mecha'
+  | 'anime_pirata'
+  | 'anime_samurai'
+  | 'peli_galaxia'
+  | 'peli_super'
+  | 'peli_magia'
+  | 'peli_cine'
+  | 'peli_terror'
+  | 'peli_western';
 export type PieceStyleId =
   | 'clasica'
   | 'arbolito'
@@ -52,7 +86,24 @@ export type PieceStyleId =
   | 'peon'
   | 'estrella'
   | 'corona'
-  | 'navidena';
+  | 'navidena'
+  | 'copa_mundial'
+  | 'medalla_plata'
+  | 'bandera_estrella'
+  | 'balon_futbol'
+  | 'balon_basquet'
+  | 'balon_voley'
+  | 'raqueta_tenis'
+  | 'guante_box'
+  | 'esfera_ki'
+  | 'shuriken'
+  | 'espada_pirata'
+  | 'katana'
+  | 'sable_galaxia'
+  | 'escudo_hero'
+  | 'sombrero_mago'
+  | 'mascara_terror'
+  | 'sombrero_vaquero';
 export type DiceStyleId =
   | 'marfil'
   | 'kringle'
@@ -71,7 +122,39 @@ export type DiceStyleId =
   | 'madera_dado'
   | 'obsidiana'
   | 'rubi'
-  | 'esmeralda';
+  | 'esmeralda'
+  | 'mundial_dado'
+  | 'plata_dado'
+  | 'peru_dado'
+  | 'argentina_dado'
+  | 'brasil_dado'
+  | 'chile_dado'
+  | 'ecuador_dado'
+  | 'futbol_dado'
+  | 'basquet_dado'
+  | 'voley_dado'
+  | 'boxeo_dado'
+  | 'anime_dado'
+  | 'ninja_dado'
+  | 'pirata_dado'
+  | 'samurai_dado'
+  | 'galaxia_dado'
+  | 'hero_dado'
+  | 'magia_dado';
+
+export type MusicTrackId =
+  | 'christmas_menu'
+  | 'christmas_shop'
+  | 'battle_arena'
+  | 'gold_casino'
+  | 'festive_chimes'
+  | 'tropical_bounce'
+  | 'arcade_8bit'
+  | 'estadio_hinchada'
+  | 'samurai_zen'
+  | 'galaxia_synth'
+  | 'noche_terror'
+  | 'fiesta_latina';
 
 export interface Movement {
   id: string;
@@ -94,7 +177,7 @@ export interface UserAccount {
   photoURL?: string;
   playerId: string;
   hash: string;
-  balance: number; // in cents (100 = 1 Crédito = S/ 1.00)
+  balance: number; // in Soles cents (100 = S/ 1.00 = 10 Créditos)
   coins: number; // game coins
   kyc: KycStatus;
   played: number;
@@ -106,9 +189,13 @@ export interface UserAccount {
   unlockedBoards: BoardThemeId[];
   unlockedPieces: PieceStyleId[];
   unlockedDice: DiceStyleId[];
+  unlockedMusic: MusicTrackId[];
   equippedBoard: BoardThemeId;
   equippedPiece: PieceStyleId;
   equippedDice: DiceStyleId;
+  equippedMusic: MusicTrackId;
+  nameChangesUsed?: number;
+  lastClaimRoomId?: string;
 }
 
 export interface UsersDB {
@@ -191,9 +278,59 @@ export interface PlayerSeatInfo {
   seatIndex: number;
   colorIndex: number;
   name: string;
+  uid?: string;
   playerId?: string;
   isBot: boolean;
   avatar: string;
+  diceStyle?: DiceStyleId;
+  boardTheme?: BoardThemeId;
+}
+
+export interface MatchRoomSeat {
+  seatIndex: number;
+  colorIndex: number;
+  uid: string;
+  playerId: string;
+  name: string;
+  avatar: string;
+  diceStyle: DiceStyleId;
+  boardTheme: BoardThemeId;
+}
+
+export interface MatchRoom {
+  id: string;
+  roomCode: string;
+  hostUid: string;
+  mode: 'online' | 'friends';
+  gameMode: GameMode;
+  betKind: BetKind;
+  stakeAmount: number;
+  playerCount: PlayerCount;
+  status: 'waiting' | 'playing' | 'finished' | 'cancelled';
+  participantUids: string[];
+  seats: MatchRoomSeat[];
+  stateTurn: number;
+  statePhase: 'roll' | 'move' | 'finished';
+  stateDice: number | null;
+  stateConsecutiveSixes: number;
+  stateWinner: number | null;
+  statePassed: boolean;
+  stateAllowAnyStart: boolean;
+  stateArena: 'classic' | 'kill_short';
+  pieces0: number[];
+  pieces1: number[];
+  pieces2: number[];
+  pieces3: number[];
+  kills: number[];
+  rollCount: number;
+  lastChatId: string;
+  lastChatSenderIdx: number;
+  lastChatSenderName: string;
+  lastChatText: string;
+  lastChatIsEmoji: boolean;
+  winnerUid: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface LudoState {

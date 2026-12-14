@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Coins,
   Inbox,
-  KeyRound,
   LogOut,
   RefreshCw,
   Search,
@@ -32,9 +31,9 @@ import {
   adminFetchTreasuryLogs,
   adminLookupUserByPlayerId,
   adminRejectPaymentRequest,
+  adminVerifyUserKyc,
   normalizePlayerId,
   savePromoterConfig,
-  verifyAdminCredentials,
 } from '../services/firestoreService';
 import { ADMIN_EMAIL } from '../firebase';
 import { sound } from '../utils/sound';
@@ -87,10 +86,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     firebaseVerified &&
     firebaseEmail?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
-  const [unlocked, setUnlocked] = useState<boolean>(initialUnlocked || isGoogleAdmin);
-  const [adminUserInput, setAdminUserInput] = useState('LudoCash');
-  const [adminPassInput, setAdminPassInput] = useState('');
-  const [authError, setAuthError] = useState('');
+  const unlocked = Boolean(initialUnlocked && isGoogleAdmin) || isGoogleAdmin;
 
   const [tab, setTab] = useState<AdminTab>('recarga');
   const [searchId, setSearchId] = useState('');
@@ -104,8 +100,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const [opNote, setOpNote] = useState('');
   const [activeRequestId, setActiveRequestId] = useState<string | undefined>(undefined);
 
-  // Retiro state
-  const [withdrawAmount, setWithdrawAmount] = useState('20');
+  // Retiro state (entered in Créditos; 10 Cr = S/ 1.00)
+  const [withdrawAmount, setWithdrawAmount] = useState('100');
   const [withdrawYape, setWithdrawYape] = useState('');
 
   // Requests queue & Company ledger
@@ -136,10 +132,6 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   useEffect(() => {
     setCfgForm(promoterConfig);
   }, [promoterConfig]);
-
-  useEffect(() => {
-    if (isGoogleAdmin) setUnlocked(true);
-  }, [isGoogleAdmin]);
 
   const loadAdminData = useCallback(async () => {
     setLoadingReqs(true);
@@ -189,16 +181,29 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     }
   }, [unlocked, loadAdminData]);
 
-  const handleAdminUnlock = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    const ok = await verifyAdminCredentials(adminUserInput, adminPassInput);
-    if (!ok) {
-      setAuthError('Usuario o contraseña de administrador incorrectos.');
-      return;
+  const handleVerifyTargetKyc = async () => {
+    if (!target || target.source !== 'cloud' || !isGoogleAdmin) return;
+    setOpBusy(true);
+    setStatusBanner(null);
+    try {
+      await adminVerifyUserKyc(target.uidOrKey);
+      setTarget({
+        ...target,
+        account: { ...target.account, kyc: 'verified' },
+      });
+      setStatusBanner({
+        ok: true,
+        msg: `Identidad KYC verificada para ${target.username}.`,
+      });
+      void loadAdminData();
+    } catch (err) {
+      setStatusBanner({
+        ok: false,
+        msg: err instanceof Error ? err.message : 'No se pudo verificar la identidad.',
+      });
+    } finally {
+      setOpBusy(false);
     }
-    setAdminPassInput('');
-    setUnlocked(true);
   };
 
   const handleLookup = async (idOverride?: string) => {
@@ -319,13 +324,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       }
 
       const amountLabel =
-        creditKind === 'cash' ? formatCreditsLabel(amountInt) : `${amountInt} 🪙`;
+        creditKind === 'cash' ? formatCreditsLabel(amountInt) : `${amountInt.toLocaleString('es-PE')} 🪙`;
       setStatusBanner({
         ok: true,
         msg:
           creditKind === 'cash'
-            ? `Se recargaron ${formatCreditsLabel(amountInt)} (${formatMoney(amountInt)}) a ${target.username} (${target.account.playerId}).`
-            : `Se acreditaron ${amountInt} monedas a ${target.username} (${target.account.playerId}).`,
+            ? `Recargados ${formatCreditsLabel(amountInt)} (${formatMoney(amountInt)}) a ${target.username}.`
+            : `Acreditadas ${amountInt.toLocaleString('es-PE')} monedas a ${target.username}.`,
       });
       setSuccessToast({
         kind: 'recarga',
@@ -355,12 +360,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     }
     const val = Number(withdrawAmount);
     if (!Number.isFinite(val) || val <= 0) {
-      setStatusBanner({ ok: false, msg: 'Ingresa un monto de retiro válido.' });
+      setStatusBanner({ ok: false, msg: 'Ingresa Créditos válidos.' });
       return;
     }
-    const cents = Math.round(val * 100);
+    // 10 Créditos = S/ 1.00 (100 cents) -> 1 Crédito = 10 cents
+    const cents = Math.round(val * 10);
     if (cents > target.account.balance) {
-      setStatusBanner({ ok: false, msg: 'El usuario no tiene Créditos suficientes.' });
+      setStatusBanner({ ok: false, msg: 'Créditos insuficientes.' });
       return;
     }
 
@@ -368,8 +374,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     setStatusBanner(null);
     try {
       const yapeInfo = withdrawYape.trim()
-        ? `Enviado a Yape ${withdrawYape.trim()}`
-        : 'Retiro procesado por promotor';
+        ? `Yape ${withdrawYape.trim()} (${formatMoney(cents)})`
+        : `Retiro ${formatMoney(cents)}`;
 
       if (target.source === 'cloud') {
         const res = await adminApplyBalanceOperation({
@@ -414,12 +420,12 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
       setStatusBanner({
         ok: true,
-        msg: `Retiro de ${formatCreditsLabel(cents)} (${formatMoney(cents)}) descontado a ${target.username}. Ya puedes enviar el Yape.`,
+        msg: `Descontados ${formatCreditsLabel(cents)}. Yapear ${formatMoney(cents)} a ${target.username}.`,
       });
       setSuccessToast({
         kind: 'retiro',
         title: 'Retiro exitoso',
-        subtitle: `${target.username} · ${target.account.playerId}`,
+        subtitle: `Yapear ${formatMoney(cents)} · ${target.username}`,
         amountLabel: `-${formatCreditsLabel(cents)}`,
       });
       sound.playGoal();
@@ -498,7 +504,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       setOpNote(req.note || 'Yape verificado');
     } else {
       setTab('retiro');
-      setWithdrawAmount((req.requestedAmountCents / 100).toFixed(2).replace(/\.00$/, ''));
+      setWithdrawAmount(String(Number((req.requestedAmountCents / 10).toFixed(1))));
       setWithdrawYape(req.yapeTarget);
     }
     await handleLookup(req.playerId);
@@ -605,9 +611,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
               </div>
               <div className="truncate text-[11px] text-[rgba(240,231,214,0.72)]">
                 {isGoogleAdmin
-                  ? `Conectado · ${firebaseEmail}`
+                  ? `Nube · ${firebaseEmail}`
                   : unlocked
-                    ? 'Panel Promotor · iOS Console'
+                    ? 'Panel Promotor'
                     : 'Acceso restringido'}
               </div>
             </div>
@@ -628,7 +634,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
           </button>
         </header>
 
-        {/* LOGIN GATE */}
+        {/* GOOGLE ADMIN LOGIN GATE (Server-verified Firebase Auth only) */}
         {!unlocked ? (
           <div
             className="mx-auto max-w-[420px] rounded-[28px] p-6 shadow-[0_24px_64px_rgba(0,0,0,0.35)] backdrop-blur-2xl"
@@ -647,112 +653,41 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     'linear-gradient(145deg, rgba(16,16,20,0.96), rgba(52,49,44,0.92))',
                 }}
               >
-                <KeyRound className="h-5 w-5" />
+                <ShieldCheck className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-bold tracking-tight">Ingreso Promotor</h2>
+                <h2 className="text-lg font-bold tracking-tight">Acceso Promotor</h2>
                 <p className="text-xs text-[rgba(28,28,32,0.62)]">
-                  Sistema de caja LudoCash
+                  Autenticación segura con cuenta oficial
                 </p>
               </div>
             </div>
 
-            <form onSubmit={handleAdminUnlock} className="mt-5 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[rgba(28,28,32,0.72)]">
-                  Usuario o correo
-                </label>
-                <input
-                  value={adminUserInput}
-                  onChange={(e) => setAdminUserInput(e.target.value)}
-                  placeholder="LudoCash"
-                  className="min-h-[44px] w-full rounded-[14px] px-3.5 text-sm font-medium outline-none"
-                  style={{
-                    background: 'rgba(20,20,24,0.06)',
-                    border: '1px solid rgba(20,20,24,0.12)',
-                    color: 'rgba(18,18,22,0.95)',
-                  }}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[rgba(28,28,32,0.72)]">
-                  Contraseña
-                </label>
-                <input
-                  type="password"
-                  value={adminPassInput}
-                  onChange={(e) => setAdminPassInput(e.target.value)}
-                  placeholder="••••••••"
-                  className="min-h-[44px] w-full rounded-[14px] px-3.5 text-sm font-medium outline-none"
-                  style={{
-                    background: 'rgba(20,20,24,0.06)',
-                    border: '1px solid rgba(20,20,24,0.12)',
-                    color: 'rgba(18,18,22,0.95)',
-                  }}
-                />
-              </div>
+            <p className="mt-4 text-xs leading-relaxed text-[rgba(28,28,32,0.76)]">
+              Por seguridad del sistema y protección de saldos, el panel de administrador solo se desbloquea iniciando sesión con la cuenta Google autorizada (<b>{ADMIN_EMAIL}</b>).
+            </p>
 
-              <button
-                type="submit"
-                className="flex min-h-[46px] w-full items-center justify-center rounded-[16px] text-sm font-bold text-[rgba(252,248,240,0.98)] shadow-lg transition active:scale-[0.98] cursor-pointer"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgba(16,16,20,0.96), rgba(50,47,42,0.94))',
-                }}
-              >
-                Entrar al sistema
-              </button>
-            </form>
-
-            <div className="my-4 flex items-center gap-3 text-[11px] text-[rgba(28,28,32,0.45)]">
-              <div className="h-px flex-1 bg-[rgba(20,20,24,0.12)]" />
-              <span>o verificación Google</span>
-              <div className="h-px flex-1 bg-[rgba(20,20,24,0.12)]" />
-            </div>
+            {firebaseEmail && !isGoogleAdmin && (
+              <div className="mt-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+                Sesión actual ({firebaseEmail}) no tiene permisos de administrador.
+              </div>
+            )}
 
             <button
               type="button"
               onClick={onGoogleAdminSignIn}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[16px] text-xs font-bold transition active:scale-[0.98] cursor-pointer"
+              className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[16px] text-sm font-bold text-[#faf6ee] shadow-lg transition active:scale-[0.98] cursor-pointer"
               style={{
                 background:
-                  'linear-gradient(145deg, rgba(255,255,255,0.98), rgba(242,235,221,0.95))',
-                border: '1px solid rgba(20,20,24,0.15)',
-                color: 'rgba(18,18,22,0.92)',
+                  'linear-gradient(135deg, rgba(16,16,20,0.96), rgba(50,47,42,0.94))',
               }}
             >
-              <span>Continuar con Google ({ADMIN_EMAIL})</span>
+              <ShieldCheck className="h-4 w-4" />
+              <span>Entrar con Google ({ADMIN_EMAIL})</span>
             </button>
-
-            {authError && (
-              <p className="mt-3 text-center text-xs font-semibold text-red-700">{authError}</p>
-            )}
           </div>
         ) : (
           <>
-            {/* Cloud Sync Prompt if unlocked with password without Google Admin token */}
-            {!isGoogleAdmin && (
-              <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-xs backdrop-blur-xl"
-                style={{
-                  background: 'rgba(255,250,240,0.88)',
-                  border: '1px solid rgba(20,20,24,0.14)',
-                  color: 'rgba(18,18,22,0.90)',
-                }}
-              >
-                <span>
-                  Conecta tu Google <b>{ADMIN_EMAIL}</b> para editar jugadores de la nube en tiempo real.
-                </span>
-                <button
-                  type="button"
-                  onClick={onGoogleAdminSignIn}
-                  className="rounded-full px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
-                  style={{ background: 'rgba(18,18,22,0.92)' }}
-                >
-                  Conectar Google
-                </button>
-              </div>
-            )}
 
             {/* iOS Segmented Tab Bar */}
             <div
@@ -846,13 +781,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     color: 'rgba(18,18,22,0.95)',
                   }}
                 >
-                  <h3 className="text-sm font-bold tracking-tight">1. Buscar jugador por ID</h3>
+                  <h3 className="text-sm font-bold tracking-tight">1. Jugador por ID</h3>
                   <div className="mt-2.5 flex gap-2">
                     <input
                       value={searchId}
                       onChange={(e) => setSearchId(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && void handleLookup()}
-                      placeholder="Ej: LC-144023"
+                      placeholder="LC-144023"
                       className="min-h-[42px] flex-1 rounded-[14px] px-3 text-sm font-mono font-bold uppercase outline-none"
                       style={{
                         background: 'rgba(18,18,22,0.06)',
@@ -878,7 +813,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   {recentPlayers.length > 0 && (
                     <div className="mt-3">
                       <div className="mb-1.5 text-[11px] font-semibold text-[rgba(28,28,32,0.58)]">
-                        Jugadores recientes
+                        Recientes
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {recentPlayers.slice(0, 6).map((p) => (
@@ -949,13 +884,38 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                           style={{ background: 'rgba(255,255,255,0.08)' }}
                         >
                           <div className="text-[10px] text-[rgba(245,238,225,0.68)]">
-                            Monedas
+                            Oro gratis
                           </div>
                           <div className="mt-0.5 text-lg font-extrabold tabular-nums">
-                            {target.account.coins}
+                            🪙 {target.account.coins.toLocaleString('es-PE')}
                           </div>
                         </div>
                       </div>
+
+                      {target.source === 'cloud' && (
+                        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[12px] px-2.5 py-2 text-[11px]" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                          <span>
+                            KYC:{' '}
+                            <b className={target.account.kyc === 'verified' ? 'text-emerald-300' : 'text-amber-300'}>
+                              {target.account.kyc === 'verified'
+                                ? 'Verificada'
+                                : target.account.kyc === 'pending'
+                                  ? 'Pendiente'
+                                  : 'Sin verificar'}
+                            </b>
+                          </span>
+                          {target.account.kyc !== 'verified' && (
+                            <button
+                              type="button"
+                              disabled={opBusy}
+                              onClick={() => void handleVerifyTargetKyc()}
+                              className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold text-white hover:bg-emerald-400 cursor-pointer disabled:opacity-50"
+                            >
+                              Aprobar KYC
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -972,9 +932,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                 >
                   {tab === 'recarga' ? (
                     <form onSubmit={handleExecuteRecarga} className="space-y-3">
-                      <h3 className="text-sm font-bold tracking-tight">
-                        2. Monto Yape a acreditar (S/ 1 = 1 Crédito)
-                      </h3>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold tracking-tight">2. Recargar</h3>
+                        <span
+                          className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                          style={{ background: 'rgba(18,18,22,0.08)' }}
+                        >
+                          S/ 1 = 10 Cr
+                        </span>
+                      </div>
 
                       <div
                         className="grid grid-cols-2 gap-1 rounded-[14px] p-1"
@@ -997,13 +963,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                           }
                         >
                           <CreditIcon className="h-3.5 w-3.5" />
-                          <span>Créditos (Yape)</span>
+                          <span>Yape → Créditos</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             setCreditKind('coins');
-                            setCreditAmount('500');
+                            setCreditAmount('5000');
                           }}
                           className="flex items-center justify-center gap-1 rounded-[10px] py-2 text-xs font-bold transition cursor-pointer"
                           style={
@@ -1016,42 +982,43 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                           }
                         >
                           <Coins className="h-3.5 w-3.5" />
-                          <span>Monedas</span>
+                          <span>Oro</span>
                         </button>
                       </div>
 
                       <div className="grid grid-cols-4 gap-1.5">
-                        {(creditKind === 'cash' ? ['10', '20', '50', '100'] : ['250', '500', '1000', '2500']).map(
-                          (preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setCreditAmount(preset)}
-                              className="rounded-[12px] py-1.5 text-xs font-bold transition cursor-pointer"
-                              style={{
-                                background:
-                                  creditAmount === preset
-                                    ? 'rgba(18,18,22,0.92)'
-                                    : 'rgba(18,18,22,0.07)',
-                                color:
-                                  creditAmount === preset ? '#faf6ee' : 'rgba(18,18,22,0.85)',
-                              }}
-                            >
-                              {creditKind === 'cash' ? `${preset} Cr` : preset}
-                            </button>
-                          )
-                        )}
+                        {(creditKind === 'cash'
+                          ? ['5', '10', '20', '50']
+                          : ['2500', '5000', '10000', '25000']
+                        ).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setCreditAmount(preset)}
+                            className="rounded-[12px] py-1.5 text-xs font-bold transition cursor-pointer"
+                            style={{
+                              background:
+                                creditAmount === preset
+                                  ? 'rgba(18,18,22,0.92)'
+                                  : 'rgba(18,18,22,0.07)',
+                              color:
+                                creditAmount === preset ? '#faf6ee' : 'rgba(18,18,22,0.85)',
+                            }}
+                          >
+                            {creditKind === 'cash'
+                              ? `S/ ${preset}`
+                              : Number(preset).toLocaleString('es-PE')}
+                          </button>
+                        ))}
                       </div>
 
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-[rgba(28,28,32,0.68)]">
-                          {creditKind === 'cash'
-                            ? 'Créditos exactos del Yape (S/ = Cr)'
-                            : 'Cantidad de monedas'}
+                          {creditKind === 'cash' ? 'Monto Yape (S/)' : 'Cantidad de oro'}
                         </label>
                         <input
                           type="number"
-                          min={1}
+                          min={0.5}
                           step={creditKind === 'cash' ? '0.5' : '1'}
                           value={creditAmount}
                           onChange={(e) => setCreditAmount(e.target.value)}
@@ -1063,10 +1030,31 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         />
                       </div>
 
+                      {creditKind === 'cash' && (
+                        <div
+                          className="flex items-center justify-between rounded-[14px] px-3.5 py-2.5"
+                          style={{
+                            background:
+                              'linear-gradient(145deg, rgba(16,16,20,0.96), rgba(40,38,34,0.94))',
+                            color: '#faf6ee',
+                          }}
+                        >
+                          <span className="text-xs font-semibold text-[rgba(250,246,238,0.72)]">
+                            Créditos a enviar
+                          </span>
+                          <span className="flex items-center gap-1.5 text-base font-extrabold tabular-nums">
+                            <CreditIcon className="h-4 w-4" />
+                            <span>
+                              +{Math.round((Number(creditAmount) || 0) * 10).toLocaleString('es-PE')} Cr
+                            </span>
+                          </span>
+                        </div>
+                      )}
+
                       <input
                         value={opNote}
                         onChange={(e) => setOpNote(e.target.value)}
-                        placeholder="Referencia (ej: Captura Yape #402)"
+                        placeholder="Referencia Yape (opcional)"
                         className="min-h-[40px] w-full rounded-[14px] px-3 text-xs outline-none"
                         style={{
                           background: 'rgba(18,18,22,0.05)',
@@ -1084,20 +1072,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         }}
                       >
                         <Check className="h-4 w-4" />
-                        <span>{opBusy ? 'Acreditando…' : 'Acreditar Recarga'}</span>
+                        <span>{opBusy ? 'Acreditando…' : 'Acreditar'}</span>
                       </button>
                     </form>
                   ) : (
                     <form onSubmit={handleExecuteRetiro} className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-bold tracking-tight">
-                          2. Canjear Créditos a Yape
-                        </h3>
+                        <h3 className="text-sm font-bold tracking-tight">2. Retirar</h3>
                         {target && (
                           <button
                             type="button"
                             onClick={() =>
-                              setWithdrawAmount((target.account.balance / 100).toFixed(2))
+                              setWithdrawAmount(
+                                String(Number((target.account.balance / 10).toFixed(1)))
+                              )
                             }
                             className="rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer"
                             style={{ background: 'rgba(18,18,22,0.10)' }}
@@ -1107,14 +1095,35 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         )}
                       </div>
 
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {['50', '100', '200', '500'].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setWithdrawAmount(preset)}
+                            className="rounded-[12px] py-1.5 text-xs font-bold transition cursor-pointer"
+                            style={{
+                              background:
+                                withdrawAmount === preset
+                                  ? 'rgba(18,18,22,0.92)'
+                                  : 'rgba(18,18,22,0.07)',
+                              color:
+                                withdrawAmount === preset ? '#faf6ee' : 'rgba(18,18,22,0.85)',
+                            }}
+                          >
+                            {preset} Cr
+                          </button>
+                        ))}
+                      </div>
+
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-[rgba(28,28,32,0.68)]">
-                          Créditos a retirar (1 Cr = S/ 1.00)
+                          Créditos a retirar (10 Cr = S/ 1.00)
                         </label>
                         <input
                           type="number"
                           min={1}
-                          step="0.5"
+                          step="1"
                           value={withdrawAmount}
                           onChange={(e) => setWithdrawAmount(e.target.value)}
                           className="min-h-[44px] w-full rounded-[14px] px-3.5 text-base font-extrabold tabular-nums outline-none"
@@ -1125,14 +1134,30 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         />
                       </div>
 
+                      <div
+                        className="flex items-center justify-between rounded-[14px] px-3.5 py-2.5"
+                        style={{
+                          background:
+                            'linear-gradient(145deg, rgba(16,16,20,0.96), rgba(40,38,34,0.94))',
+                          color: '#faf6ee',
+                        }}
+                      >
+                        <span className="text-xs font-semibold text-[rgba(250,246,238,0.72)]">
+                          Yapear al usuario
+                        </span>
+                        <span className="text-base font-extrabold tabular-nums text-emerald-300">
+                          {formatMoney(Math.round((Number(withdrawAmount) || 0) * 10))}
+                        </span>
+                      </div>
+
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-[rgba(28,28,32,0.68)]">
-                          Yape destino indicado por el usuario
+                          Yape destino
                         </label>
                         <input
                           value={withdrawYape}
                           onChange={(e) => setWithdrawYape(e.target.value)}
-                          placeholder="Ej: 987 654 321 (Titular)"
+                          placeholder="900543725 · Titular"
                           className="min-h-[42px] w-full rounded-[14px] px-3 text-xs outline-none"
                           style={{
                             background: 'rgba(18,18,22,0.06)',
@@ -1151,7 +1176,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         }}
                       >
                         <ArrowUpRight className="h-4 w-4" />
-                        <span>{opBusy ? 'Procesando…' : 'Descontar y Marcar Retiro'}</span>
+                        <span>{opBusy ? 'Procesando…' : 'Descontar y Retirar'}</span>
                       </button>
                     </form>
                   )}
@@ -1233,7 +1258,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                             </span>
                           </div>
                           <div className="text-xs font-extrabold tabular-nums">
-                            {formatMoney(req.requestedAmountCents)}
+                            {formatCreditsLabel(req.requestedAmountCents)} ({formatMoney(req.requestedAmountCents)})
                             {req.yapeTarget ? ` · Yape: ${req.yapeTarget}` : ''}
                           </div>
                           <div className="text-[10px] opacity-65">
@@ -1398,16 +1423,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h3 className="text-sm font-bold">Comisión interna por partida (%)</h3>
+                          <h3 className="text-sm font-bold">Comisión por partida (%)</h3>
                           <p className="text-[11px] text-[rgba(28,28,32,0.64)]">
-                            Se descuenta automáticamente del pozo en Créditos. Invisible para los jugadores.
+                            Descuento automático del pozo (interno).
                           </p>
                         </div>
                         <span
                           className="rounded-full px-3 py-1 text-xs font-extrabold"
                           style={{ background: 'rgba(18,18,22,0.92)', color: '#faf6ee' }}
                         >
-                          Actual: {activeFeePct}%
+                          {activeFeePct}%
                         </span>
                       </div>
 
@@ -1541,7 +1566,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   color: 'rgba(18,18,22,0.95)',
                 }}
               >
-                <h3 className="text-sm font-bold">Número del Promotor en la Burbuja de Chat</h3>
+                <h3 className="text-sm font-bold">Promotor (Chat WhatsApp)</h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-semibold opacity-70">

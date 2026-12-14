@@ -8,6 +8,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -16,45 +17,36 @@ import {
   where,
 } from 'firebase/firestore';
 import type { User as FirebaseUser } from 'firebase/auth';
-import { ADMIN_EMAIL, db, handleFirestoreError, OperationType } from '../firebase';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  BetKind,
   BoardThemeId,
   DiceStyleId,
+  GameMode,
   HouseCommissionEntry,
+  MatchRoom,
+  MatchRoomSeat,
   Movement,
+  MusicTrackId,
   PaymentRequest,
   PieceStyleId,
+  PlayerCount,
   PromoterConfig,
   PublicProfile,
   TreasuryLogEntry,
   UserAccount,
 } from '../types';
-import { APP_CFG, generatePlayerId, sha256 } from '../utils/storage';
-
-const ADMIN_CRED_DIGEST =
-  '35ebaed4e0680de63dadbc2f54cda4244663238110e37ac03d5039a1052f3e0c';
+import { APP_CFG, generatePlayerId } from '../utils/storage';
 
 export const DEFAULT_PROMOTER_CONFIG: PromoterConfig = {
-  promoterName: 'Promotor LudoCash',
-  promoterPhone: '+51 987 654 321',
-  yapeNumber: '987 654 321',
-  yapeHolder: 'LudoCash Oficial',
+  promoterName: 'Samy',
+  promoterPhone: '+51 928 847 013',
+  yapeNumber: '900543725',
+  yapeHolder: 'Jhonatan Huaman',
   welcomeMessage:
-    'Yapea el monto que deseas recargar, envía tu captura del Yape + tu ID (LC-...) y el promotor acreditará tus Créditos al instante.',
+    'Yapea al 900543725 (Jhonatan Huaman) y envía tu captura + tu ID (LC-...) al WhatsApp de Samy para acreditar tus Créditos al instante.',
   houseFeePct: APP_CFG.houseFeePct,
 };
-
-export async function verifyAdminCredentials(
-  identifier: string,
-  password: string
-): Promise<boolean> {
-  const norm = identifier.trim().toLowerCase();
-  if (norm !== 'ludocash' && norm !== ADMIN_EMAIL.toLowerCase()) {
-    return false;
-  }
-  const digest = await sha256(`ludocash|${password}|v1`);
-  return digest === ADMIN_CRED_DIGEST;
-}
 
 function toMs(val: unknown): number {
   if (val instanceof Timestamp) return val.toMillis();
@@ -106,9 +98,16 @@ export function mapDocToUserAccount(
       Array.isArray(data.unlockedDice) && data.unlockedDice.length > 0
         ? (data.unlockedDice as DiceStyleId[])
         : ['marfil'],
+    unlockedMusic:
+      Array.isArray(data.unlockedMusic) && data.unlockedMusic.length > 0
+        ? (data.unlockedMusic as MusicTrackId[])
+        : ['christmas_menu'],
     equippedBoard: (data.equippedBoard as BoardThemeId) || 'navidad',
     equippedPiece: (data.equippedPiece as PieceStyleId) || 'clasica',
     equippedDice: (data.equippedDice as DiceStyleId) || 'marfil',
+    equippedMusic: (data.equippedMusic as MusicTrackId) || 'christmas_menu',
+    nameChangesUsed: Math.max(0, Math.round(Number(data.nameChangesUsed || 0))),
+    lastClaimRoomId: typeof data.lastClaimRoomId === 'string' ? data.lastClaimRoomId : '',
   };
 }
 
@@ -163,9 +162,13 @@ export async function ensureFirebaseUserAccount(
     unlockedBoards: ['navidad'],
     unlockedPieces: ['clasica'],
     unlockedDice: ['marfil'],
+    unlockedMusic: ['christmas_menu'],
     equippedBoard: 'navidad',
     equippedPiece: 'clasica',
     equippedDice: 'marfil',
+    equippedMusic: 'christmas_menu',
+    nameChangesUsed: 0,
+    lastClaimRoomId: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -349,11 +352,29 @@ export async function fetchPromoterConfig(): Promise<PromoterConfig> {
     const snap = await getDoc(doc(db, 'config', 'promoter'));
     if (!snap.exists()) return DEFAULT_PROMOTER_CONFIG;
     const x = snap.data() as Record<string, unknown>;
+    const rawName = String(x.promoterName || '').trim();
+    const rawPhone = String(x.promoterPhone || '').trim();
+    const rawYape = String(x.yapeNumber || '').trim();
+    const rawHolder = String(x.yapeHolder || '').trim();
+
+    const promoterName =
+      !rawName || rawName === 'Promotor LudoCash' ? DEFAULT_PROMOTER_CONFIG.promoterName : rawName;
+    const promoterPhone =
+      !rawPhone || rawPhone === '+51 987 654 321' || rawPhone === '+51 900 543 725'
+        ? DEFAULT_PROMOTER_CONFIG.promoterPhone
+        : rawPhone;
+    const yapeNumber =
+      !rawYape || rawYape === '987 654 321' || rawYape === '987654321'
+        ? DEFAULT_PROMOTER_CONFIG.yapeNumber
+        : rawYape;
+    const yapeHolder =
+      !rawHolder || rawHolder === 'LudoCash Oficial' ? DEFAULT_PROMOTER_CONFIG.yapeHolder : rawHolder;
+
     return {
-      promoterName: String(x.promoterName || DEFAULT_PROMOTER_CONFIG.promoterName),
-      promoterPhone: String(x.promoterPhone || DEFAULT_PROMOTER_CONFIG.promoterPhone),
-      yapeNumber: String(x.yapeNumber || DEFAULT_PROMOTER_CONFIG.yapeNumber),
-      yapeHolder: String(x.yapeHolder || DEFAULT_PROMOTER_CONFIG.yapeHolder),
+      promoterName,
+      promoterPhone,
+      yapeNumber,
+      yapeHolder,
       welcomeMessage: String(x.welcomeMessage || DEFAULT_PROMOTER_CONFIG.welcomeMessage),
       houseFeePct: Math.max(
         0,
@@ -371,10 +392,10 @@ export async function savePromoterConfig(cfg: PromoterConfig): Promise<void> {
   const feePct = Math.max(0, Math.min(25, Math.round(Number(cfg.houseFeePct ?? APP_CFG.houseFeePct))));
   try {
     await setDoc(doc(db, 'config', 'promoter'), {
-      promoterName: cfg.promoterName.trim().slice(0, 60) || 'Promotor LudoCash',
-      promoterPhone: cfg.promoterPhone.trim().slice(0, 30) || '+51 987 654 321',
-      yapeNumber: cfg.yapeNumber.trim().slice(0, 30) || '987 654 321',
-      yapeHolder: cfg.yapeHolder.trim().slice(0, 60) || 'LudoCash Oficial',
+      promoterName: cfg.promoterName.trim().slice(0, 60) || DEFAULT_PROMOTER_CONFIG.promoterName,
+      promoterPhone: cfg.promoterPhone.trim().slice(0, 30) || DEFAULT_PROMOTER_CONFIG.promoterPhone,
+      yapeNumber: cfg.yapeNumber.trim().slice(0, 30) || DEFAULT_PROMOTER_CONFIG.yapeNumber,
+      yapeHolder: cfg.yapeHolder.trim().slice(0, 60) || DEFAULT_PROMOTER_CONFIG.yapeHolder,
       welcomeMessage: cfg.welcomeMessage.trim().slice(0, 300),
       houseFeePct: feePct,
       updatedAt: serverTimestamp(),
@@ -752,5 +773,644 @@ export async function adminRejectPaymentRequest(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `paymentRequests/${requestId}`);
+  }
+}
+
+export async function adminVerifyUserKyc(targetUid: string): Promise<void> {
+  const path = `users/${targetUid}`;
+  try {
+    await updateDoc(doc(db, 'users', targetUid), {
+      kyc: 'verified',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// ==========================================
+// REAL-TIME MULTIPLAYER MATCH ROOMS
+// ==========================================
+
+const ROOM_COLOR_MAP: Record<PlayerCount, number[]> = {
+  2: [0, 2],
+  3: [0, 1, 2],
+  4: [0, 1, 2, 3],
+};
+
+function generateRoomCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const arr = new Uint32Array(6);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, (n) => chars[n % chars.length]).join('');
+}
+
+function mapDocToMatchRoom(id: string, x: Record<string, unknown>): MatchRoom {
+  const rawSeats = Array.isArray(x.seats) ? x.seats : [];
+  const seats: MatchRoomSeat[] = rawSeats.map((s) => {
+    const o = (s || {}) as Record<string, unknown>;
+    return {
+      seatIndex: Math.round(Number(o.seatIndex || 0)),
+      colorIndex: Math.round(Number(o.colorIndex || 0)),
+      uid: String(o.uid || ''),
+      playerId: String(o.playerId || 'LC-100000'),
+      name: String(o.name || 'Jugador'),
+      avatar: String(o.avatar || '🎲'),
+      diceStyle: (o.diceStyle as DiceStyleId) || 'marfil',
+      boardTheme: (o.boardTheme as BoardThemeId) || 'navidad',
+    };
+  });
+  const toIntArr = (v: unknown, def: number[]): number[] =>
+    Array.isArray(v) && v.length === 4 ? v.map((n) => Math.round(Number(n))) : def;
+
+  return {
+    id,
+    roomCode: String(x.roomCode || id),
+    hostUid: String(x.hostUid || ''),
+    mode: x.mode === 'friends' ? 'friends' : 'online',
+    gameMode: (x.gameMode as GameMode) || 'classic',
+    betKind: (x.betKind as BetKind) || 'free',
+    stakeAmount: Math.max(0, Math.round(Number(x.stakeAmount || 0))),
+    playerCount: ([2, 3, 4].includes(Number(x.playerCount)) ? Number(x.playerCount) : 2) as PlayerCount,
+    status: (x.status as MatchRoom['status']) || 'waiting',
+    participantUids: Array.isArray(x.participantUids) ? x.participantUids.map(String) : [],
+    seats,
+    stateTurn: Math.max(0, Math.round(Number(x.stateTurn || 0))),
+    statePhase: (x.statePhase as MatchRoom['statePhase']) || 'roll',
+    stateDice: typeof x.stateDice === 'number' ? Math.round(x.stateDice) : null,
+    stateConsecutiveSixes: Math.max(0, Math.round(Number(x.stateConsecutiveSixes || 0))),
+    stateWinner: typeof x.stateWinner === 'number' ? Math.round(x.stateWinner) : null,
+    statePassed: Boolean(x.statePassed),
+    stateAllowAnyStart: Boolean(x.stateAllowAnyStart),
+    stateArena: x.stateArena === 'kill_short' ? 'kill_short' : 'classic',
+    pieces0: toIntArr(x.pieces0, [-1, -1, -1, -1]),
+    pieces1: toIntArr(x.pieces1, [-1, -1, -1, -1]),
+    pieces2: toIntArr(x.pieces2, [-1, -1, -1, -1]),
+    pieces3: toIntArr(x.pieces3, [-1, -1, -1, -1]),
+    kills: toIntArr(x.kills, [0, 0, 0, 0]),
+    rollCount: Math.max(0, Math.round(Number(x.rollCount || 0))),
+    lastChatId: String(x.lastChatId || ''),
+    lastChatSenderIdx: Math.round(Number(x.lastChatSenderIdx || 0)),
+    lastChatSenderName: String(x.lastChatSenderName || ''),
+    lastChatText: String(x.lastChatText || ''),
+    lastChatIsEmoji: Boolean(x.lastChatIsEmoji),
+    winnerUid: String(x.winnerUid || ''),
+    createdAt: toMs(x.createdAt),
+    updatedAt: toMs(x.updatedAt),
+  };
+}
+
+function buildInitialRoomPayload(params: {
+  roomCode: string;
+  mode: 'online' | 'friends';
+  gameMode: GameMode;
+  betKind: BetKind;
+  stakeAmount: number;
+  playerCount: PlayerCount;
+  hostSeat: MatchRoomSeat;
+}) {
+  const isKill = params.gameMode !== 'classic';
+  const initPieces = isKill ? [0, 0, 0, 0] : [-1, -1, -1, -1];
+  return {
+    roomCode: params.roomCode,
+    hostUid: params.hostSeat.uid,
+    mode: params.mode,
+    gameMode: params.gameMode,
+    betKind: params.betKind,
+    stakeAmount: Math.max(0, Math.round(params.stakeAmount)),
+    playerCount: params.playerCount,
+    status: 'waiting',
+    participantUids: [params.hostSeat.uid],
+    seats: [params.hostSeat],
+    stateTurn: 0,
+    statePhase: 'roll',
+    stateDice: null,
+    stateConsecutiveSixes: 0,
+    stateWinner: null,
+    statePassed: false,
+    stateAllowAnyStart: isKill,
+    stateArena: isKill ? 'kill_short' : 'classic',
+    pieces0: [...initPieces],
+    pieces1: [...initPieces],
+    pieces2: [...initPieces],
+    pieces3: [...initPieces],
+    kills: [0, 0, 0, 0],
+    rollCount: 0,
+    lastChatId: '',
+    lastChatSenderIdx: 0,
+    lastChatSenderName: '',
+    lastChatText: '',
+    lastChatIsEmoji: false,
+    winnerUid: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export async function createMatchRoom(params: {
+  mode: 'online' | 'friends';
+  gameMode: GameMode;
+  betKind: BetKind;
+  stakeAmount: number;
+  playerCount: PlayerCount;
+  hostUid: string;
+  hostPlayerId: string;
+  hostName: string;
+  hostDiceStyle: DiceStyleId;
+  hostBoardTheme: BoardThemeId;
+}): Promise<MatchRoom> {
+  const code = generateRoomCode();
+  const colors = ROOM_COLOR_MAP[params.playerCount];
+  const hostSeat: MatchRoomSeat = {
+    seatIndex: 0,
+    colorIndex: colors[0],
+    uid: params.hostUid,
+    playerId: params.hostPlayerId,
+    name: params.hostName.slice(0, 40) || 'Jugador',
+    avatar: '👑',
+    diceStyle: params.hostDiceStyle,
+    boardTheme: params.hostBoardTheme,
+  };
+  const payload = buildInitialRoomPayload({
+    roomCode: code,
+    mode: params.mode,
+    gameMode: params.gameMode,
+    betKind: params.betKind,
+    stakeAmount: params.stakeAmount,
+    playerCount: params.playerCount,
+    hostSeat,
+  });
+  const roomRef = doc(db, 'matchRooms', code);
+  const userRef = doc(db, 'users', params.hostUid);
+  const stake = Math.max(0, Math.round(params.stakeAmount));
+
+  try {
+    await runTransaction(db, async (tx) => {
+      if (params.betKind !== 'free' && stake > 0) {
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) {
+          throw new Error('Tu perfil no está disponible.');
+        }
+        const user = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+        if (params.betKind === 'cash') {
+          if (user.excludedUntil > Date.now()) {
+            throw new Error('Tus apuestas están pausadas.');
+          }
+          if (user.balance < stake) {
+            throw new Error('Créditos insuficientes.');
+          }
+          tx.update(userRef, {
+            balance: user.balance - stake,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          if (user.coins < stake) {
+            throw new Error('Monedas insuficientes.');
+          }
+          tx.update(userRef, {
+            coins: user.coins - stake,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      tx.set(roomRef, payload);
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('insuficientes') ||
+        error.message.includes('pausadas') ||
+        error.message.includes('no está disponible'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.CREATE, `matchRooms/${code}`);
+  }
+  return mapDocToMatchRoom(code, { ...payload, createdAt: Date.now(), updatedAt: Date.now() });
+}
+
+export async function peekMatchRoom(roomId: string): Promise<MatchRoom | null> {
+  const cleanId = roomId.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(cleanId)) return null;
+  const path = `matchRooms/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(db, 'matchRooms', cleanId));
+    if (!snap.exists()) return null;
+    return mapDocToMatchRoom(snap.id, snap.data() as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function joinMatchRoomTransaction(params: {
+  roomId: string;
+  uid: string;
+  playerId: string;
+  name: string;
+  diceStyle: DiceStyleId;
+  boardTheme: BoardThemeId;
+}): Promise<MatchRoom> {
+  const cleanId = params.roomId.trim().toUpperCase();
+  const roomRef = doc(db, 'matchRooms', cleanId);
+  const userRef = doc(db, 'users', params.uid);
+  try {
+    const result = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      const userSnap = await tx.get(userRef);
+
+      if (!snap.exists()) {
+        throw new Error('Sala no encontrada. Verifica el código.');
+      }
+      const room = mapDocToMatchRoom(snap.id, snap.data() as Record<string, unknown>);
+      if (room.participantUids.includes(params.uid)) {
+        return room;
+      }
+      if (room.status !== 'waiting') {
+        throw new Error('Esta sala ya comenzó o fue cancelada.');
+      }
+      if (room.seats.length >= room.playerCount) {
+        throw new Error('La sala ya está llena.');
+      }
+      if (!userSnap.exists()) {
+        throw new Error('Tu perfil no está disponible.');
+      }
+
+      const user = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+      if (room.betKind === 'cash' && room.stakeAmount > 0) {
+        if (user.excludedUntil > Date.now()) {
+          throw new Error('Tus apuestas están pausadas.');
+        }
+        if (user.balance < room.stakeAmount) {
+          throw new Error('Créditos insuficientes para entrar a esta sala.');
+        }
+        tx.update(userRef, {
+          balance: user.balance - room.stakeAmount,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (room.betKind === 'coins' && room.stakeAmount > 0) {
+        if (user.coins < room.stakeAmount) {
+          throw new Error('Monedas insuficientes para entrar a esta sala.');
+        }
+        tx.update(userRef, {
+          coins: user.coins - room.stakeAmount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const colors = ROOM_COLOR_MAP[room.playerCount];
+      const nextSeatIdx = room.seats.length;
+      const avatars = ['👑', '🤝', '🌟', '💎'];
+      const newSeat: MatchRoomSeat = {
+        seatIndex: nextSeatIdx,
+        colorIndex: colors[nextSeatIdx] ?? nextSeatIdx,
+        uid: params.uid,
+        playerId: params.playerId,
+        name: params.name.slice(0, 40) || 'Jugador',
+        avatar: avatars[nextSeatIdx] || '🎲',
+        diceStyle: params.diceStyle,
+        boardTheme: params.boardTheme,
+      };
+      const nextSeats = [...room.seats, newSeat];
+      const nextParticipants = [...room.participantUids, params.uid];
+      const nextStatus = nextSeats.length >= room.playerCount ? 'playing' : 'waiting';
+
+      tx.update(roomRef, {
+        seats: nextSeats,
+        participantUids: nextParticipants,
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        ...room,
+        seats: nextSeats,
+        participantUids: nextParticipants,
+        status: nextStatus,
+      } as MatchRoom;
+    });
+    return result;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Sala no encontrada') ||
+        error.message.includes('ya comenzó') ||
+        error.message.includes('ya está llena') ||
+        error.message.includes('insuficientes') ||
+        error.message.includes('pausadas') ||
+        error.message.includes('no está disponible'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `matchRooms/${cleanId}`);
+  }
+}
+
+export async function findOrCreateOnlineMatchRoom(params: {
+  gameMode: GameMode;
+  betKind: BetKind;
+  stakeAmount: number;
+  playerCount: PlayerCount;
+  uid: string;
+  playerId: string;
+  name: string;
+  diceStyle: DiceStyleId;
+  boardTheme: BoardThemeId;
+}): Promise<MatchRoom> {
+  const path = 'matchRooms';
+  try {
+    const q = query(collection(db, path), where('status', '==', 'waiting'), limit(15));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      const candidate = mapDocToMatchRoom(d.id, d.data() as Record<string, unknown>);
+      if (
+        candidate.mode === 'online' &&
+        candidate.gameMode === params.gameMode &&
+        candidate.betKind === params.betKind &&
+        candidate.stakeAmount === params.stakeAmount &&
+        candidate.playerCount === params.playerCount &&
+        !candidate.participantUids.includes(params.uid) &&
+        candidate.seats.length < candidate.playerCount
+      ) {
+        try {
+          return await joinMatchRoomTransaction({
+            roomId: d.id,
+            uid: params.uid,
+            playerId: params.playerId,
+            name: params.name,
+            diceStyle: params.diceStyle,
+            boardTheme: params.boardTheme,
+          });
+        } catch {
+          // If race happened, continue looking or create fresh room
+        }
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  return createMatchRoom({
+    mode: 'online',
+    gameMode: params.gameMode,
+    betKind: params.betKind,
+    stakeAmount: params.stakeAmount,
+    playerCount: params.playerCount,
+    hostUid: params.uid,
+    hostPlayerId: params.playerId,
+    hostName: params.name,
+    hostDiceStyle: params.diceStyle,
+    hostBoardTheme: params.boardTheme,
+  });
+}
+
+export function subscribeMatchRoom(
+  roomId: string,
+  onData: (room: MatchRoom | null) => void
+): Unsubscribe {
+  const path = `matchRooms/${roomId}`;
+  return onSnapshot(
+    doc(db, 'matchRooms', roomId),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapDocToMatchRoom(snap.id, snap.data() as Record<string, unknown>));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function cancelWaitingMatchRoom(
+  roomId: string,
+  uid?: string
+): Promise<boolean> {
+  const cleanId = roomId.trim().toUpperCase();
+  const roomRef = doc(db, 'matchRooms', cleanId);
+  try {
+    let refunded = false;
+    await runTransaction(db, async (tx) => {
+      const roomSnap = await tx.get(roomRef);
+      if (!roomSnap.exists()) return;
+      const room = mapDocToMatchRoom(roomSnap.id, roomSnap.data() as Record<string, unknown>);
+
+      const userRef = uid ? doc(db, 'users', uid) : null;
+      const claimRef = uid ? doc(db, 'matchRooms', cleanId, 'claims', uid) : null;
+      const userSnap = userRef ? await tx.get(userRef) : null;
+      const claimSnap = claimRef ? await tx.get(claimRef) : null;
+
+      if (room.status === 'waiting') {
+        tx.update(roomRef, {
+          status: 'cancelled',
+          updatedAt: serverTimestamp(),
+        });
+      } else if (room.status !== 'cancelled') {
+        return;
+      }
+
+      if (
+        uid &&
+        userRef &&
+        claimRef &&
+        userSnap?.exists() &&
+        !claimSnap?.exists() &&
+        room.participantUids.includes(uid) &&
+        room.betKind !== 'free' &&
+        room.stakeAmount > 0
+      ) {
+        const user = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+        if (room.betKind === 'cash') {
+          tx.update(userRef, {
+            balance: user.balance + room.stakeAmount,
+            lastClaimRoomId: cleanId,
+            updatedAt: serverTimestamp(),
+          });
+        } else if (room.betKind === 'coins') {
+          tx.update(userRef, {
+            coins: user.coins + room.stakeAmount,
+            lastClaimRoomId: cleanId,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        tx.set(claimRef, {
+          uid,
+          kind: 'refund',
+          amount: room.stakeAmount,
+          createdAt: serverTimestamp(),
+        });
+        refunded = true;
+      }
+    });
+    return refunded;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `matchRooms/${cleanId}`);
+  }
+}
+
+export async function claimCancelledRoomRefund(roomId: string, uid: string): Promise<boolean> {
+  return cancelWaitingMatchRoom(roomId, uid);
+}
+
+export async function finishCloudMatchAndClaim(params: {
+  roomId?: string;
+  uid: string;
+  playerId: string;
+  won: boolean;
+  betKind: BetKind;
+  stakeAmount: number;
+  playerCount: PlayerCount;
+  netPrize: number;
+  totalCoinGain: number;
+}): Promise<boolean> {
+  const cleanRoomId = params.roomId?.trim().toUpperCase();
+  if (!cleanRoomId) {
+    const userSnap = await getDoc(doc(db, 'users', params.uid));
+    if (!userSnap.exists()) return false;
+    const current = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+    const nextPlayed = current.played + 1;
+    const nextWins = current.wins + (params.won ? 1 : 0);
+    const nextCoins = current.coins + Math.max(0, Math.round(params.totalCoinGain));
+    await updateCloudUserFields(
+      params.uid,
+      params.playerId,
+      {
+        played: nextPlayed,
+        wins: nextWins,
+        coins: nextCoins,
+      },
+      { played: nextPlayed, wins: nextWins }
+    );
+    return true;
+  }
+
+  const userRef = doc(db, 'users', params.uid);
+  const pubRef = doc(db, 'publicProfiles', params.playerId);
+  const roomRef = doc(db, 'matchRooms', cleanRoomId);
+  const claimRef = doc(db, 'matchRooms', cleanRoomId, 'claims', params.uid);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const applied = await runTransaction(db, async (tx) => {
+        const [userSnap, pubSnap, roomSnap, claimSnap] = await Promise.all([
+          tx.get(userRef),
+          tx.get(pubRef),
+          tx.get(roomRef),
+          tx.get(claimRef),
+        ]);
+
+        if (claimSnap.exists()) {
+          return false;
+        }
+        if (!userSnap.exists() || !roomSnap.exists()) {
+          return false;
+        }
+
+        const room = mapDocToMatchRoom(roomSnap.id, roomSnap.data() as Record<string, unknown>);
+        if (room.status !== 'finished') {
+          throw new Error('ROOM_NOT_FINISHED');
+        }
+        if (params.won && room.winnerUid !== params.uid) {
+          throw new Error('NOT_WINNER');
+        }
+
+        const user = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+        const nextPlayed = user.played + 1;
+        const nextWins = user.wins + (params.won ? 1 : 0);
+        const cashGain =
+          params.won && room.betKind === 'cash' && room.stakeAmount > 0
+            ? Math.min(room.stakeAmount * room.playerCount, Math.max(0, Math.round(params.netPrize)))
+            : 0;
+        const coinGain = Math.min(2200, Math.max(0, Math.round(params.totalCoinGain)));
+
+        tx.update(userRef, {
+          played: nextPlayed,
+          wins: nextWins,
+          balance: user.balance + cashGain,
+          coins: user.coins + coinGain,
+          lastClaimRoomId: cleanRoomId,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (pubSnap.exists()) {
+          tx.update(pubRef, {
+            played: nextPlayed,
+            wins: nextWins,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.set(claimRef, {
+          uid: params.uid,
+          kind: params.won ? 'win' : 'loss',
+          amount: cashGain,
+          createdAt: serverTimestamp(),
+        });
+        return true;
+      });
+      return applied;
+    } catch (error) {
+      if (error instanceof Error && error.message === 'ROOM_NOT_FINISHED' && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+      if (error instanceof Error && error.message === 'NOT_WINNER') {
+        return false;
+      }
+      handleFirestoreError(error, OperationType.UPDATE, `matchRooms/${cleanRoomId}`);
+    }
+  }
+  return false;
+}
+
+export async function pushMatchRoomTurnUpdate(
+  roomId: string,
+  patch: {
+    stateTurn: number;
+    statePhase: 'roll' | 'move' | 'finished';
+    stateDice: number | null;
+    stateConsecutiveSixes: number;
+    stateWinner: number | null;
+    statePassed: boolean;
+    pieces0: number[];
+    pieces1: number[];
+    pieces2: number[];
+    pieces3: number[];
+    kills: number[];
+    rollCount: number;
+    status?: 'playing' | 'finished';
+    winnerUid?: string;
+  }
+): Promise<void> {
+  const path = `matchRooms/${roomId}`;
+  try {
+    await updateDoc(doc(db, 'matchRooms', roomId), {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function pushMatchRoomChatUpdate(
+  roomId: string,
+  chat: {
+    lastChatId: string;
+    lastChatSenderIdx: number;
+    lastChatSenderName: string;
+    lastChatText: string;
+    lastChatIsEmoji: boolean;
+  }
+): Promise<void> {
+  const path = `matchRooms/${roomId}`;
+  try {
+    await updateDoc(doc(db, 'matchRooms', roomId), {
+      ...chat,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

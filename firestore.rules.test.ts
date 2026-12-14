@@ -1,4 +1,4 @@
-// Security Rules Test Cases for Dirty Dozen Payloads (LUDO CASH)
+// Security Rules Test Cases for Dirty Dozen & Wallet/Shop Tamper Payloads (LUDO CASH)
 // Validates expected PERMISSION_DENIED behavior against security_spec.md invariants.
 
 export const DIRTY_DOZEN_CASES = [
@@ -14,4 +14,9 @@ export const DIRTY_DOZEN_CASES = [
   { name: '10_self_approve_payment_request', path: '/paymentRequests/req1', op: 'update', authUid: 'user1', payload: { status: 'completed' }, expect: 'DENY' },
   { name: '11_non_admin_overwrite_promoter_phone', path: '/config/promoter', op: 'update', authUid: 'user1', expect: 'DENY' },
   { name: '12_orphan_movement_missing_parent', path: '/users/missingUid/movements/mov1', op: 'create', expect: 'DENY' },
+  { name: '13_direct_balance_tamper_without_claim', path: '/users/user1', op: 'update', authUid: 'user1', payload: { balance: 999999 }, expect: 'DENY' },
+  { name: '14_free_shop_unlock_without_payment', path: '/users/user1', op: 'update', authUid: 'user1', payload: { unlockedBoards: ['navidad', 'mundial_oro'] }, expect: 'DENY' },
+  { name: '15_self_verify_kyc_bypass', path: '/users/user1', op: 'update', authUid: 'user1', payload: { kyc: 'verified' }, expect: 'DENY' },
+  { name: '16_double_or_nonwinner_room_claim', path: '/matchRooms/ABC123/claims/user1', op: 'create', authUid: 'user1', payload: { kind: 'win', amount: 2000 }, expect: 'DENY' },
+  { name: '17_unescrowed_cash_room_create', path: '/matchRooms/ABC123', op: 'create', authUid: 'user1', payload: { betKind: 'cash', stakeAmount: 500 }, expect: 'DENY' },
 ];

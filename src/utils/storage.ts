@@ -13,6 +13,8 @@ export const APP_CFG = {
   botDelay: 620,
   payDelay: 2200,
   kycDelay: 1800,
+  freeNameChanges: 2,
+  nameChangeCostCents: 200, // 20 Créditos (S/ 2.00)
 };
 
 const DB_KEY = 'ludoNavidad.demo.v2';
@@ -27,8 +29,8 @@ export function formatMoney(cents: number): string {
 }
 
 export function formatCredits(cents: number): string {
-  const val = Number(cents || 0) / 100;
-  return Math.abs(val % 1) < 0.001 ? val.toFixed(0) : val.toFixed(2);
+  const val = Number(cents || 0) / 10;
+  return Math.abs(val % 1) < 0.01 ? String(Math.round(val)) : val.toFixed(1).replace(/\.0$/, '');
 }
 
 export function formatCreditsLabel(cents: number): string {
@@ -81,9 +83,12 @@ export function hydrateUserAccount(u: Partial<UserAccount>, username = ''): User
     unlockedBoards: Array.isArray(u.unlockedBoards) && u.unlockedBoards.length > 0 ? u.unlockedBoards : ['navidad'],
     unlockedPieces: Array.isArray(u.unlockedPieces) && u.unlockedPieces.length > 0 ? u.unlockedPieces : ['clasica'],
     unlockedDice: Array.isArray(u.unlockedDice) && u.unlockedDice.length > 0 ? u.unlockedDice : ['marfil'],
+    unlockedMusic: Array.isArray(u.unlockedMusic) && u.unlockedMusic.length > 0 ? u.unlockedMusic : ['christmas_menu'],
     equippedBoard: u.equippedBoard || 'navidad',
     equippedPiece: u.equippedPiece || 'clasica',
     equippedDice: u.equippedDice || 'marfil',
+    equippedMusic: u.equippedMusic || 'christmas_menu',
+    nameChangesUsed: typeof u.nameChangesUsed === 'number' ? Math.max(0, Math.round(u.nameChangesUsed)) : 0,
   };
 }
 
