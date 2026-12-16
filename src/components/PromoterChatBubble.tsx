@@ -47,7 +47,7 @@ export const PromoterChatBubble: React.FC<PromoterChatBubbleProps> = ({
   const balanceFormatted = formatCreditsLabel(balanceCents);
 
   const waRecargaHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-    `Hola ${promoter.promoterName}, soy ${username} (ID: ${playerId}). Te envío la captura de mi Yape para recargar Créditos en LUDO CASH.`
+    `Hola ${promoter.promoterName}, soy ${username} (ID: ${playerId}). Te envío la captura de mi Yape para recargar Créditos en LUCK CASH.`
   )}`;
 
   const waRetiroHref = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(

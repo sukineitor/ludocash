@@ -1,6 +1,10 @@
 export type AppScreen =
   | 'home'
   | 'play'
+  | 'garra'
+  | 'bingo'
+  | 'dados'
+  | 'rueda'
   | 'shop'
   | 'friends'
   | 'wallet'
@@ -11,8 +15,9 @@ export type PlayerCount = 2 | 3 | 4;
 export type TableOpponentMode = 'online' | 'friends' | 'bots' | 'local';
 export type GameMode = 'classic' | 'timed_3' | 'timed_5';
 export type BetKind = 'free' | 'coins' | 'cash';
+export type ArcadeGameType = 'claw' | 'taiwan_bingo' | 'dice' | 'wheel';
 export type KycStatus = 'none' | 'pending' | 'verified';
-export type MovementKind = 'partida' | 'recarga' | 'retiro' | 'tienda';
+export type MovementKind = 'partida' | 'recarga' | 'retiro' | 'tienda' | 'mision';
 export type MovementStatus = 'paid' | 'pending' | 'requested' | 'approved' | 'failed';
 
 export type BoardThemeId =
@@ -177,8 +182,8 @@ export interface UserAccount {
   photoURL?: string;
   playerId: string;
   hash: string;
-  balance: number; // in Soles cents (100 = S/ 1.00 = 10 Créditos)
-  coins: number; // game coins
+  balance: number; // integer cents (10 cents = 1 Crédito entero; 100 cents = S/ 1.00 = 10 Cr)
+  coins: number; // integer gold coins
   kyc: KycStatus;
   played: number;
   wins: number;
@@ -195,7 +200,13 @@ export interface UserAccount {
   equippedDice: DiceStyleId;
   equippedMusic: MusicTrackId;
   nameChangesUsed?: number;
+  claimedMissions?: string[];
+  clawPlayed?: number;
+  bingoPlayed?: number;
+  arcadePlayed?: number;
   lastClaimRoomId?: string;
+  lastMinesGameId?: string;
+  lastArcadeGameId?: string;
 }
 
 export interface UsersDB {
@@ -226,7 +237,16 @@ export interface HouseCommissionEntry {
   uid: string;
   playerId: string;
   username: string;
-  entryType: 'match' | 'shop';
+  entryType:
+    | 'match'
+    | 'shop'
+    | 'claw'
+    | 'taiwan_bingo'
+    | 'dice'
+    | 'wheel'
+    | 'mines'
+    | 'roulette'
+    | 'crash';
   mode: string;
   playerCount: number;
   stakeCents: number;

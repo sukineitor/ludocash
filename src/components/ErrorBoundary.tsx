@@ -36,7 +36,7 @@ export class ErrorBoundary extends React.Component<
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#c8102e]/25 text-[#ff8a8a]">
               <AlertTriangle className="h-6 w-6" />
             </div>
-            <h2 className="mt-3 text-lg font-bold text-[#ffd166]">LUDO CASH</h2>
+            <h2 className="mt-3 text-lg font-bold text-[#ffd166]">LUCK CASH</h2>
             <p className="mt-2 text-xs text-[#bfe0cd] break-words">{this.state.message}</p>
             <button
               type="button"

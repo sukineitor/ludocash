@@ -19,6 +19,7 @@ import {
 import type { User as FirebaseUser } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  ArcadeGameType,
   BetKind,
   BoardThemeId,
   DiceStyleId,
@@ -36,7 +37,7 @@ import {
   TreasuryLogEntry,
   UserAccount,
 } from '../types';
-import { APP_CFG, generatePlayerId } from '../utils/storage';
+import { APP_CFG, generatePlayerId, roundCurrency } from '../utils/storage';
 
 export const DEFAULT_PROMOTER_CONFIG: PromoterConfig = {
   promoterName: 'Samy',
@@ -77,15 +78,19 @@ export function mapDocToUserAccount(
     photoURL: String(data.photoURL || ''),
     playerId: String(data.playerId || 'LC-100000'),
     hash: 'google-auth',
-    balance: Math.max(0, Math.round(Number(data.balance || 0))),
-    coins: Math.max(0, Math.round(Number(data.coins ?? 150))),
+    balance: Math.floor(Math.max(0, Number(data.balance || 0))),
+    coins: Math.floor(Math.max(0, Number(data.coins ?? 150))),
     kyc: (data.kyc as UserAccount['kyc']) || 'none',
     played: Math.max(0, Math.round(Number(data.played || 0))),
     wins: Math.max(0, Math.round(Number(data.wins || 0))),
+    clawPlayed: Math.max(0, Math.round(Number(data.clawPlayed || 0))),
+    bingoPlayed: Math.max(0, Math.round(Number(data.bingoPlayed || 0))),
+    arcadePlayed: Math.max(0, Math.round(Number(data.arcadePlayed || 0))),
     excludedUntil: Math.max(0, Math.round(Number(data.excludedUntil || 0))),
     movs,
     created: toMs(data.createdAt),
     friends: Array.isArray(data.friends) ? data.friends.map(String) : [],
+    claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions.map(String) : [],
     unlockedBoards:
       Array.isArray(data.unlockedBoards) && data.unlockedBoards.length > 0
         ? (data.unlockedBoards as BoardThemeId[])
@@ -108,6 +113,8 @@ export function mapDocToUserAccount(
     equippedMusic: (data.equippedMusic as MusicTrackId) || 'christmas_menu',
     nameChangesUsed: Math.max(0, Math.round(Number(data.nameChangesUsed || 0))),
     lastClaimRoomId: typeof data.lastClaimRoomId === 'string' ? data.lastClaimRoomId : '',
+    lastMinesGameId: typeof data.lastMinesGameId === 'string' ? data.lastMinesGameId : '',
+    lastArcadeGameId: typeof data.lastArcadeGameId === 'string' ? data.lastArcadeGameId : '',
   };
 }
 
@@ -157,8 +164,12 @@ export async function ensureFirebaseUserAccount(
     kyc: 'none',
     played: 0,
     wins: 0,
+    clawPlayed: 0,
+    bingoPlayed: 0,
+    arcadePlayed: 0,
     excludedUntil: 0,
     friends: [],
+    claimedMissions: [],
     unlockedBoards: ['navidad'],
     unlockedPieces: ['clasica'],
     unlockedDice: ['marfil'],
@@ -169,6 +180,8 @@ export async function ensureFirebaseUserAccount(
     equippedMusic: 'christmas_menu',
     nameChangesUsed: 0,
     lastClaimRoomId: '',
+    lastMinesGameId: '',
+    lastArcadeGameId: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -233,13 +246,13 @@ export function subscribeUserMovements(
           kind: x.kind as Movement['kind'],
           title: String(x.title || ''),
           detail: String(x.detail || ''),
-          amount: Math.round(Number(x.amount || 0)),
-          amount0: Math.round(Number(x.amount0 || 0)),
+          amount: roundCurrency(Number(x.amount || 0)),
+          amount0: roundCurrency(Number(x.amount0 || 0)),
           status: x.status as Movement['status'],
           result: (x.result as Movement['result']) || undefined,
           free: typeof x.free === 'boolean' ? x.free : undefined,
-          coinsEarned: typeof x.coinsEarned === 'number' ? x.coinsEarned : undefined,
-          coinDelta: typeof x.coinDelta === 'number' ? x.coinDelta : undefined,
+          coinsEarned: typeof x.coinsEarned === 'number' ? roundCurrency(x.coinsEarned) : undefined,
+          coinDelta: typeof x.coinDelta === 'number' ? roundCurrency(x.coinDelta) : undefined,
         };
       });
       onData(movs);
@@ -272,9 +285,28 @@ export async function updateCloudUserFields(
         ...publicStats,
         updatedAt: serverTimestamp(),
       });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `publicProfiles/${playerId}`);
+    } catch {
+      // Non-fatal leaderboard mirror sync
     }
+  }
+}
+
+async function syncPublicProfileStats(playerId: string, won: boolean): Promise<void> {
+  if (!/^LC-[0-9]{6}$/.test(playerId)) return;
+  try {
+    const pubRef = doc(db, 'publicProfiles', playerId);
+    const pubSnap = await getDoc(pubRef);
+    if (!pubSnap.exists()) return;
+    const pubData = pubSnap.data() as Record<string, unknown>;
+    const pubPlayedPrev = Math.max(0, Math.round(Number(pubData.played || 0)));
+    const pubWinsPrev = Math.max(0, Math.round(Number(pubData.wins || 0)));
+    await updateDoc(pubRef, {
+      played: pubPlayedPrev + 1,
+      ...(won ? { wins: pubWinsPrev + 1 } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal leaderboard mirror sync; never block game payouts
   }
 }
 
@@ -288,15 +320,15 @@ export async function addCloudMovement(
     kind: mov.kind,
     title: mov.title.slice(0, 80),
     detail: mov.detail.slice(0, 160),
-    amount: Math.round(mov.amount),
-    amount0: Math.round(mov.amount0),
+    amount: roundCurrency(mov.amount),
+    amount0: roundCurrency(mov.amount0),
     status: mov.status,
     createdAt: serverTimestamp(),
   };
   if (mov.result) payload.result = mov.result;
   if (typeof mov.free === 'boolean') payload.free = mov.free;
-  if (typeof mov.coinsEarned === 'number') payload.coinsEarned = Math.round(mov.coinsEarned);
-  if (typeof mov.coinDelta === 'number') payload.coinDelta = Math.round(mov.coinDelta);
+  if (typeof mov.coinsEarned === 'number') payload.coinsEarned = roundCurrency(mov.coinsEarned);
+  if (typeof mov.coinDelta === 'number') payload.coinDelta = roundCurrency(mov.coinDelta);
 
   try {
     await addDoc(collection(db, 'users', uid, 'movements'), payload);
@@ -417,10 +449,10 @@ export async function recordCloudHouseCommission(
       entryType: entry.entryType,
       mode: entry.mode.slice(0, 30),
       playerCount: Math.max(1, Math.min(4, Math.round(entry.playerCount))),
-      stakeCents: Math.max(0, Math.round(entry.stakeCents)),
-      potCents: Math.max(0, Math.round(entry.potCents)),
-      prizeCents: Math.max(0, Math.round(entry.prizeCents)),
-      feeCents: Math.max(0, Math.round(entry.feeCents)),
+      stakeCents: roundCurrency(Math.max(0, entry.stakeCents)),
+      potCents: roundCurrency(Math.max(0, entry.potCents)),
+      prizeCents: roundCurrency(Math.max(0, entry.prizeCents)),
+      feeCents: roundCurrency(Math.max(0, entry.feeCents)),
       feePct: Math.max(0, Math.min(25, Math.round(entry.feePct))),
       won: Boolean(entry.won),
       createdAt: serverTimestamp(),
@@ -437,18 +469,35 @@ export async function adminFetchHouseCommissions(): Promise<HouseCommissionEntry
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const x = d.data() as Record<string, unknown>;
+      const et = String(x.entryType || 'match');
+      const allowedEntryTypes: HouseCommissionEntry['entryType'][] = [
+        'match',
+        'shop',
+        'claw',
+        'taiwan_bingo',
+        'dice',
+        'wheel',
+        'mines',
+        'roulette',
+        'crash',
+      ];
+      const entryType: HouseCommissionEntry['entryType'] = allowedEntryTypes.includes(
+        et as HouseCommissionEntry['entryType']
+      )
+        ? (et as HouseCommissionEntry['entryType'])
+        : 'match';
       return {
         id: d.id,
         uid: String(x.uid || ''),
         playerId: String(x.playerId || ''),
         username: String(x.username || 'Jugador'),
-        entryType: x.entryType === 'shop' ? 'shop' : 'match',
+        entryType,
         mode: String(x.mode || 'classic'),
         playerCount: Math.round(Number(x.playerCount || 4)),
-        stakeCents: Math.round(Number(x.stakeCents || 0)),
-        potCents: Math.round(Number(x.potCents || 0)),
-        prizeCents: Math.round(Number(x.prizeCents || 0)),
-        feeCents: Math.round(Number(x.feeCents || 0)),
+        stakeCents: roundCurrency(Number(x.stakeCents || 0)),
+        potCents: roundCurrency(Number(x.potCents || 0)),
+        prizeCents: roundCurrency(Number(x.prizeCents || 0)),
+        feeCents: roundCurrency(Number(x.feeCents || 0)),
         feePct: Math.round(Number(x.feePct || 0)),
         won: Boolean(x.won),
         createdAt: toMs(x.createdAt),
@@ -787,6 +836,348 @@ export async function adminVerifyUserKyc(targetUid: string): Promise<void> {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+// ==========================================
+// ARCADE GAMES (GARRA, BINGO TAIWANES, DADOS, RUEDA — ENTEROS)
+// ==========================================
+
+function generateArcadeGameId(gameType: ArcadeGameType): string {
+  const prefix =
+    gameType === 'claw'
+      ? 'CL'
+      : gameType === 'taiwan_bingo'
+        ? 'TB'
+        : gameType === 'dice'
+          ? 'DC'
+          : 'WH';
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const arr = new Uint32Array(8);
+  crypto.getRandomValues(arr);
+  return `${prefix}${Array.from(arr, (n) => chars[n % chars.length]).join('')}`;
+}
+
+export async function startCloudArcadeRound(params: {
+  uid: string;
+  gameType: ArcadeGameType;
+  betKind: 'coins' | 'cash';
+  stakeAmount: number;
+  summary: string;
+}): Promise<string> {
+  const stake = Math.round(params.stakeAmount);
+  if (params.betKind === 'cash' && (stake < 10 || stake > 100000 || stake % 10 !== 0)) {
+    throw new Error('La apuesta debe ser un número entero entre 1 Cr y 10,000 Cr.');
+  }
+  if (params.betKind === 'coins' && (stake < 1 || stake > 50000)) {
+    throw new Error('La apuesta debe ser un número entero entre 1 y 50,000 monedas.');
+  }
+
+  const gameId = generateArcadeGameId(params.gameType);
+  const userRef = doc(db, 'users', params.uid);
+  const gameRef = doc(db, 'arcadeGames', gameId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) {
+        throw new Error('Tu perfil no está disponible.');
+      }
+      const user = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+      if (params.betKind === 'cash') {
+        if (user.excludedUntil > Date.now()) {
+          throw new Error('Tus apuestas en Créditos están pausadas.');
+        }
+        if (user.balance < stake) {
+          throw new Error('Créditos insuficientes.');
+        }
+        tx.update(userRef, {
+          balance: Math.max(0, user.balance - stake),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        if (user.coins < stake) {
+          throw new Error('Monedas insuficientes.');
+        }
+        tx.update(userRef, {
+          coins: Math.max(0, user.coins - stake),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(gameRef, {
+        uid: params.uid,
+        gameType: params.gameType,
+        betKind: params.betKind,
+        stakeAmount: stake,
+        status: 'playing',
+        multiplierBps: 100,
+        payoutAmount: 0,
+        coinReward: 0,
+        summary: params.summary.slice(0, 80) || params.gameType,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    return gameId;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('insuficientes') ||
+        error.message.includes('pausadas') ||
+        error.message.includes('disponible') ||
+        error.message.includes('apuesta'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.CREATE, `arcadeGames/${gameId}`);
+  }
+}
+
+export async function settleCloudArcadeRound(params: {
+  gameId: string;
+  uid: string;
+  playerId: string;
+  outcome: 'won' | 'lost';
+  multiplierBps: number;
+  payoutAmount: number;
+  coinReward?: number;
+  summary: string;
+}): Promise<{ payoutAmount: number; coinReward: number; multiplierBps: number }> {
+  const userRef = doc(db, 'users', params.uid);
+  const gameRef = doc(db, 'arcadeGames', params.gameId);
+
+  let gameSnapBefore;
+  try {
+    gameSnapBefore = await getDoc(gameRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `arcadeGames/${params.gameId}`);
+  }
+  if (!gameSnapBefore || !gameSnapBefore.exists()) {
+    throw new Error('Ronda no encontrada.');
+  }
+
+  const preRaw = gameSnapBefore.data() as Record<string, unknown>;
+  if (String(preRaw.uid || '') !== params.uid) {
+    throw new Error('Ronda no válida.');
+  }
+
+  const gameType = String(preRaw.gameType || 'dice') as ArcadeGameType;
+  const betKind = preRaw.betKind === 'cash' ? 'cash' : 'coins';
+  const stakeAmount = Math.max(0, Math.round(Number(preRaw.stakeAmount || 0)));
+  const maxCap = betKind === 'cash' ? 500000 : 1000000;
+
+  // Step 1: Lock and commit the arcadeGames outcome first (single playing -> won|lost transition)
+  if (String(preRaw.status || '') === 'playing') {
+    const cleanBps = Math.max(0, Math.min(5000, Math.round(params.multiplierBps)));
+    const rawPayout =
+      params.outcome === 'won'
+        ? Math.round(Math.min(maxCap, Math.max(0, params.payoutAmount)))
+        : 0;
+    const cleanCoinReward =
+      gameType === 'claw' && params.outcome === 'won'
+        ? Math.round(Math.min(50000, Math.max(0, params.coinReward || 0)))
+        : 0;
+
+    try {
+      if (params.outcome === 'lost' || (rawPayout <= 0 && cleanCoinReward <= 0)) {
+        await updateDoc(gameRef, {
+          status: 'lost',
+          multiplierBps: 0,
+          payoutAmount: 0,
+          coinReward: 0,
+          summary: params.summary.slice(0, 80),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const boundedPayout =
+          rawPayout > 0
+            ? Math.round(
+                Math.min(
+                  rawPayout,
+                  Math.floor((stakeAmount * Math.max(cleanBps, 100)) / 100)
+                )
+              )
+            : 0;
+        const minRequiredBps =
+          stakeAmount > 0 && boundedPayout > 0
+            ? Math.ceil((boundedPayout * 100) / stakeAmount)
+            : cleanBps;
+        const finalBps = Math.min(5000, Math.max(100, cleanBps, minRequiredBps));
+
+        await updateDoc(gameRef, {
+          status: 'won',
+          multiplierBps: finalBps,
+          payoutAmount: boundedPayout,
+          coinReward: cleanCoinReward,
+          summary: params.summary.slice(0, 80),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `arcadeGames/${params.gameId}`);
+    }
+  }
+
+  // Read the finalized (now immutable) arcadeGames snapshot outside the transaction
+  // so Firestore Commit does not emit a separate verify precondition alongside users/{uid}.
+  let rawGame: Record<string, unknown> = preRaw;
+  if (String(preRaw.status || '') === 'playing') {
+    try {
+      const postSnap = await getDoc(gameRef);
+      if (!postSnap.exists()) {
+        throw new Error('Ronda no encontrada.');
+      }
+      rawGame = postSnap.data() as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Ronda no encontrada.') {
+        throw error;
+      }
+      handleFirestoreError(error, OperationType.GET, `arcadeGames/${params.gameId}`);
+    }
+  }
+  const committedPayout = Math.max(0, Math.round(Number(rawGame.payoutAmount || 0)));
+  const committedCoins = Math.max(0, Math.round(Number(rawGame.coinReward || 0)));
+  const committedBps = Math.max(0, Math.round(Number(rawGame.multiplierBps || 0)));
+
+  if (String(rawGame.uid || '') !== params.uid || String(rawGame.status || '') === 'playing') {
+    throw new Error('Esta ronda no está lista para cobro.');
+  }
+
+  const parseDateMs = (value: unknown): number => {
+    if (value instanceof Timestamp) return value.toMillis();
+    if (typeof value === 'string') {
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+    return 0;
+  };
+
+  const thisGameAtMs = parseDateMs(rawGame.createdAt);
+  if (!thisGameAtMs || !(rawGame.createdAt instanceof Timestamp)) {
+    throw new Error('La ronda no tiene una fecha de creación válida.');
+  }
+  const isWon =
+    String(rawGame.status || '') === 'won' &&
+    (committedPayout > 0 || committedCoins > 0);
+
+  // Step 2: Credit settled outcome on users/{uid} paired with serverTimestamp watermark
+  try {
+    const settled = await runTransaction(db, async (tx) => {
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) {
+        throw new Error('Ronda no encontrada.');
+      }
+
+      const rawUser = userSnap.data() as Record<string, unknown>;
+      const user = mapDocToUserAccount(rawUser);
+      if (user.lastArcadeGameId === params.gameId) {
+        return {
+          payoutAmount: committedPayout,
+          coinReward: committedCoins,
+          multiplierBps: committedBps,
+        };
+      }
+
+      const prevGameAtMs = parseDateMs(rawUser.lastArcadeGameAt);
+      if (prevGameAtMs > 0 && thisGameAtMs <= prevGameAtMs) {
+        return {
+          payoutAmount: committedPayout,
+          coinReward: committedCoins,
+          multiplierBps: committedBps,
+        };
+      }
+
+      const nextPlayed = Math.round(user.played) + 1;
+
+      const counterPatch: Record<string, number> = {};
+      if (gameType === 'claw') {
+        counterPatch.clawPlayed = Math.round(user.clawPlayed || 0) + 1;
+      } else if (gameType === 'taiwan_bingo') {
+        counterPatch.bingoPlayed = Math.round(user.bingoPlayed || 0) + 1;
+      } else {
+        counterPatch.arcadePlayed = Math.round(user.arcadePlayed || 0) + 1;
+      }
+
+      if (!isWon) {
+        tx.update(userRef, {
+          played: nextPlayed,
+          ...counterPatch,
+          lastArcadeGameId: params.gameId,
+          lastArcadeGameAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return { payoutAmount: 0, coinReward: 0, multiplierBps: 0 };
+      }
+
+      const nextWins = Math.round(user.wins) + 1;
+      const userPatch: Record<string, unknown> = {
+        played: nextPlayed,
+        wins: nextWins,
+        ...counterPatch,
+        lastArcadeGameId: params.gameId,
+        lastArcadeGameAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (betKind === 'cash' && committedPayout > 0) {
+        userPatch.balance = Math.round(user.balance + committedPayout);
+      }
+      if (betKind === 'coins' && committedPayout > 0) {
+        userPatch.coins = Math.round(user.coins + committedPayout);
+      } else if (committedCoins > 0) {
+        userPatch.coins = Math.round(user.coins + committedCoins);
+      }
+      tx.update(userRef, userPatch);
+
+      return {
+        payoutAmount: committedPayout,
+        coinReward: committedCoins,
+        multiplierBps: committedBps,
+      };
+    });
+
+    void syncPublicProfileStats(
+      params.playerId,
+      settled.payoutAmount > 0 || settled.coinReward > 0
+    );
+    return settled;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Ronda')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `users/${params.uid}`);
+  }
+}
+
+export async function claimCloudMissionReward(params: {
+  uid: string;
+  missionId: string;
+  rewardCoins: number;
+}): Promise<boolean> {
+  const cleanId = params.missionId.trim().slice(0, 40);
+  const reward = Math.max(1, Math.min(500, Math.round(params.rewardCoins)));
+  if (!cleanId) return false;
+  const userRef = doc(db, 'users', params.uid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) return false;
+      const user = mapDocToUserAccount(snap.data() as Record<string, unknown>);
+      const prevClaimed = user.claimedMissions || [];
+      if (prevClaimed.includes(cleanId) || prevClaimed.length >= 20) {
+        return false;
+      }
+      tx.update(userRef, {
+        claimedMissions: [...prevClaimed, cleanId],
+        coins: user.coins + reward,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${params.uid}`);
+  }
+}
+
 
 // ==========================================
 // REAL-TIME MULTIPLAYER MATCH ROOMS
@@ -1266,36 +1657,42 @@ export async function finishCloudMatchAndClaim(params: {
 }): Promise<boolean> {
   const cleanRoomId = params.roomId?.trim().toUpperCase();
   if (!cleanRoomId) {
-    const userSnap = await getDoc(doc(db, 'users', params.uid));
-    if (!userSnap.exists()) return false;
-    const current = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
-    const nextPlayed = current.played + 1;
-    const nextWins = current.wins + (params.won ? 1 : 0);
-    const nextCoins = current.coins + Math.max(0, Math.round(params.totalCoinGain));
-    await updateCloudUserFields(
-      params.uid,
-      params.playerId,
-      {
-        played: nextPlayed,
-        wins: nextWins,
-        coins: nextCoins,
-      },
-      { played: nextPlayed, wins: nextWins }
-    );
-    return true;
+    const userRef = doc(db, 'users', params.uid);
+    try {
+      const ok = await runTransaction(db, async (tx) => {
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) return false;
+        const current = mapDocToUserAccount(userSnap.data() as Record<string, unknown>);
+        const nextPlayed = Math.round(current.played) + 1;
+        const nextWins = Math.round(current.wins) + (params.won ? 1 : 0);
+        const gain = Math.min(2200, Math.max(0, Math.round(params.totalCoinGain)));
+        const nextCoins = Math.round(current.coins) + gain;
+        tx.update(userRef, {
+          played: nextPlayed,
+          wins: nextWins,
+          coins: nextCoins,
+          updatedAt: serverTimestamp(),
+        });
+        return true;
+      });
+      if (ok) {
+        void syncPublicProfileStats(params.playerId, params.won);
+      }
+      return ok;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${params.uid}`);
+    }
   }
 
   const userRef = doc(db, 'users', params.uid);
-  const pubRef = doc(db, 'publicProfiles', params.playerId);
   const roomRef = doc(db, 'matchRooms', cleanRoomId);
   const claimRef = doc(db, 'matchRooms', cleanRoomId, 'claims', params.uid);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const applied = await runTransaction(db, async (tx) => {
-        const [userSnap, pubSnap, roomSnap, claimSnap] = await Promise.all([
+        const [userSnap, roomSnap, claimSnap] = await Promise.all([
           tx.get(userRef),
-          tx.get(pubRef),
           tx.get(roomRef),
           tx.get(claimRef),
         ]);
@@ -1327,19 +1724,11 @@ export async function finishCloudMatchAndClaim(params: {
         tx.update(userRef, {
           played: nextPlayed,
           wins: nextWins,
-          balance: user.balance + cashGain,
-          coins: user.coins + coinGain,
+          balance: roundCurrency(user.balance + cashGain),
+          coins: roundCurrency(user.coins + coinGain),
           lastClaimRoomId: cleanRoomId,
           updatedAt: serverTimestamp(),
         });
-
-        if (pubSnap.exists()) {
-          tx.update(pubRef, {
-            played: nextPlayed,
-            wins: nextWins,
-            updatedAt: serverTimestamp(),
-          });
-        }
 
         tx.set(claimRef, {
           uid: params.uid,
@@ -1349,6 +1738,9 @@ export async function finishCloudMatchAndClaim(params: {
         });
         return true;
       });
+      if (applied) {
+        void syncPublicProfileStats(params.playerId, params.won);
+      }
       return applied;
     } catch (error) {
       if (error instanceof Error && error.message === 'ROOM_NOT_FINISHED' && attempt < 2) {
@@ -1414,3 +1806,119 @@ export async function pushMatchRoomChatUpdate(
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export interface CloudLiveBetDoc {
+  id: string;
+  uid: string;
+  username: string;
+  gameType: ArcadeGameType;
+  betKind: 'coins' | 'cash';
+  stakeAmount: number;
+  status: 'playing' | 'won' | 'lost';
+  multiplierBps: number;
+  multiplierLabel: string;
+  payoutAmount: number;
+  coinReward?: number;
+  detail: string;
+  updatedAt: number;
+}
+
+export async function publishCloudLiveBet(params: {
+  betId: string;
+  uid: string;
+  username: string;
+  gameType: ArcadeGameType;
+  betKind: 'coins' | 'cash';
+  stakeAmount: number;
+  detail: string;
+}): Promise<void> {
+  try {
+    const cleanId = params.betId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (!cleanId) return;
+    await setDoc(doc(db, 'liveBets', cleanId), {
+      uid: params.uid,
+      username: sanitizeUsername(params.username, ''),
+      gameType: params.gameType,
+      betKind: params.betKind,
+      stakeAmount: Math.max(1, Math.round(params.stakeAmount)),
+      status: 'playing',
+      multiplierBps: 100,
+      payoutAmount: 0,
+      detail: params.detail.slice(0, 60),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal public feed broadcast
+  }
+}
+
+export async function updateCloudLiveBet(params: {
+  betId: string;
+  status: 'won' | 'lost';
+  multiplierBps: number;
+  payoutAmount: number;
+  detail: string;
+}): Promise<void> {
+  try {
+    const cleanId = params.betId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (!cleanId) return;
+    await updateDoc(doc(db, 'liveBets', cleanId), {
+      status: params.status,
+      multiplierBps: Math.max(0, Math.min(500000, Math.round(params.multiplierBps))),
+      payoutAmount: Math.max(0, Math.round(params.payoutAmount)),
+      detail: params.detail.slice(0, 60),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal public feed update
+  }
+}
+
+export function subscribeCloudLiveBets(
+  gameType: ArcadeGameType,
+  onData: (items: CloudLiveBetDoc[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'liveBets'),
+    where('gameType', '==', gameType),
+    limit(20)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: CloudLiveBetDoc[] = snap.docs
+        .map((d) => {
+          const x = d.data() as Record<string, unknown>;
+          const bps = Math.round(Number(x.multiplierBps || 100));
+          const mult = Math.max(1, Math.round(bps / 100));
+          return {
+            id: d.id,
+            uid: String(x.uid || ''),
+            username: String(x.username || 'Jugador'),
+            gameType: (x.gameType as ArcadeGameType) || gameType,
+            betKind: x.betKind === 'cash' ? ('cash' as const) : ('coins' as const),
+            stakeAmount: Math.round(Number(x.stakeAmount || 0)),
+            status:
+              x.status === 'won'
+                ? ('won' as const)
+                : x.status === 'lost'
+                  ? ('lost' as const)
+                  : ('playing' as const),
+            multiplierBps: bps,
+            multiplierLabel: `${mult}×`,
+            payoutAmount: Math.round(Number(x.payoutAmount || 0)),
+            detail: String(x.detail || ''),
+            updatedAt: toMs(x.updatedAt),
+          };
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 12);
+      onData(items);
+    },
+    () => {
+      // Gracefully ignore subscription issues if offline or unauthenticated
+    }
+  );
+}
+

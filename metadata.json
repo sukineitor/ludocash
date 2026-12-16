@@ -1,6 +1,6 @@
 {
-  "name": "Ludo de Navidad",
-  "description": "Ludo navideño interactivo de 2 a 4 jugadores con dado 3D animado, saltos por casilla, confeti en la meta, calaveras al capturar y chat flotante con emojis.",
+  "name": "Luck Cash",
+  "description": "Luck Cash · Arcade & Casino interactivo de Ludo y Minas con dado 3D animado, confeti en la meta y seguridad avanzada.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

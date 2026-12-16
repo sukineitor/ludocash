@@ -27,13 +27,17 @@ const PARTICLES: SnowParticle[] = Array.from({ length: 30 }, (_, i) => {
   };
 });
 
-export const Snowfall: React.FC<{ zClass?: string }> = ({ zClass = 'z-[2]' }) => {
+export const Snowfall: React.FC<{ zClass?: string; lightweight?: boolean }> = ({
+  zClass = 'z-[2]',
+  lightweight = false,
+}) => {
+  const list = lightweight ? PARTICLES.slice(0, 10) : PARTICLES;
   return (
     <div
       aria-hidden="true"
       className={`pointer-events-none fixed inset-0 overflow-hidden ${zClass}`}
     >
-      {PARTICLES.map((p) =>
+      {list.map((p) =>
         p.kind === 'puff' ? (
           <span
             key={p.id}

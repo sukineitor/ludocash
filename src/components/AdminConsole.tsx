@@ -40,6 +40,7 @@ import { sound } from '../utils/sound';
 import {
   APP_CFG,
   addMovement,
+  formatCoins,
   formatCreditsLabel,
   formatDateShort,
   formatMoney,
@@ -259,8 +260,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       return;
     }
     const val = Number(creditAmount);
-    if (!Number.isFinite(val) || val <= 0) {
-      setStatusBanner({ ok: false, msg: 'Ingresa un monto válido mayor a 0.' });
+    if (!Number.isFinite(val) || val < 1 || !Number.isInteger(val)) {
+      setStatusBanner({ ok: false, msg: 'Ingresa un monto entero válido mayor a 0 (sin decimales).' });
       return;
     }
     const amountInt = creditKind === 'cash' ? Math.round(val * 100) : Math.round(val);
@@ -359,13 +360,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
       return;
     }
     const val = Number(withdrawAmount);
-    if (!Number.isFinite(val) || val <= 0) {
-      setStatusBanner({ ok: false, msg: 'Ingresa Créditos válidos.' });
+    if (!Number.isFinite(val) || val < 1 || !Number.isInteger(val)) {
+      setStatusBanner({ ok: false, msg: 'Ingresa Créditos enteros válidos (sin decimales).' });
       return;
     }
     // 10 Créditos = S/ 1.00 (100 cents) -> 1 Crédito = 10 cents
-    const cents = Math.round(val * 10);
-    if (cents > target.account.balance) {
+    const cents = Math.round(val) * 10;
+    if (cents > Math.floor(target.account.balance)) {
       setStatusBanner({ ok: false, msg: 'Créditos insuficientes.' });
       return;
     }
@@ -500,11 +501,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     if (req.kind === 'recarga') {
       setTab('recarga');
       setCreditKind('cash');
-      setCreditAmount((req.requestedAmountCents / 100).toFixed(2).replace(/\.00$/, ''));
+      setCreditAmount(String(Math.max(1, Math.round(req.requestedAmountCents / 100))));
       setOpNote(req.note || 'Yape verificado');
     } else {
       setTab('retiro');
-      setWithdrawAmount(String(Number((req.requestedAmountCents / 10).toFixed(1))));
+      setWithdrawAmount(String(Math.max(1, Math.floor(req.requestedAmountCents / 10))));
       setWithdrawYape(req.yapeTarget);
     }
     await handleLookup(req.playerId);
@@ -887,7 +888,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                             Oro gratis
                           </div>
                           <div className="mt-0.5 text-lg font-extrabold tabular-nums">
-                            🪙 {target.account.coins.toLocaleString('es-PE')}
+                            🪙 {formatCoins(target.account.coins)}
                           </div>
                         </div>
                       </div>
@@ -1018,8 +1019,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         </label>
                         <input
                           type="number"
-                          min={0.5}
-                          step={creditKind === 'cash' ? '0.5' : '1'}
+                          min={1}
+                          step="1"
                           value={creditAmount}
                           onChange={(e) => setCreditAmount(e.target.value)}
                           className="min-h-[44px] w-full rounded-[14px] px-3.5 text-base font-extrabold tabular-nums outline-none"
@@ -1084,7 +1085,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                             type="button"
                             onClick={() =>
                               setWithdrawAmount(
-                                String(Number((target.account.balance / 10).toFixed(1)))
+                                String(Math.floor(target.account.balance / 10))
                               )
                             }
                             className="rounded-full px-2.5 py-0.5 text-[11px] font-bold cursor-pointer"
@@ -1310,7 +1311,17 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
             {/* EMPRESA / COMISIONES INTERNAS VIEW */}
             {tab === 'empresa' &&
               (() => {
-                const matchComms = commissions.filter((c) => c.entryType === 'match');
+                const matchComms = commissions.filter(
+                  (c) =>
+                    c.entryType === 'match' ||
+                    c.entryType === 'claw' ||
+                    c.entryType === 'taiwan_bingo' ||
+                    c.entryType === 'dice' ||
+                    c.entryType === 'wheel' ||
+                    c.entryType === 'mines' ||
+                    c.entryType === 'roulette' ||
+                    c.entryType === 'crash'
+                );
                 const shopSales = commissions.filter((c) => c.entryType === 'shop');
                 const totalMatchFeeCents = matchComms.reduce((s, c) => s + c.feeCents, 0);
                 const totalShopCents = shopSales.reduce((s, c) => s + c.feeCents, 0);
@@ -1526,15 +1537,43 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                             >
                               <div className="min-w-0">
                                 <div className="truncate font-bold">
-                                  {c.entryType === 'shop' ? 'Tienda' : c.mode === 'classic' ? 'Clásico' : c.mode} ·{' '}
-                                  {c.username}{' '}
+                                  {c.entryType === 'shop'
+                                    ? 'Tienda'
+                                    : c.entryType === 'claw'
+                                      ? 'Garra Gold'
+                                      : c.entryType === 'taiwan_bingo'
+                                        ? 'Bingo Taiwanés'
+                                        : c.entryType === 'dice'
+                                          ? 'Dados de Oro'
+                                          : c.entryType === 'wheel'
+                                            ? 'Rueda Imperial'
+                                            : c.entryType === 'mines'
+                                              ? 'Minas (Hist.)'
+                                              : c.entryType === 'roulette'
+                                                ? 'Ruleta (Hist.)'
+                                                : c.entryType === 'crash'
+                                                  ? 'Cohete (Hist.)'
+                                                  : c.mode === 'classic'
+                                                    ? 'Clásico'
+                                                    : c.mode}{' '}
+                                  · {c.username}{' '}
                                   <span className="font-mono text-[10px] opacity-65">
                                     ({c.playerId})
                                   </span>
                                 </div>
                                 <div className="text-[10px] text-[rgba(28,28,32,0.62)]">
                                   {formatDateShort(c.createdAt)} · Pozo {formatCreditsLabel(c.potCents)} ·{' '}
-                                  {c.entryType === 'shop' ? 'Venta directa' : `Comisión ${c.feePct}%`}
+                                  {c.entryType === 'shop'
+                                    ? 'Venta directa'
+                                    : c.entryType === 'claw' ||
+                                        c.entryType === 'taiwan_bingo' ||
+                                        c.entryType === 'dice' ||
+                                        c.entryType === 'wheel' ||
+                                        c.entryType === 'mines' ||
+                                        c.entryType === 'roulette' ||
+                                        c.entryType === 'crash'
+                                      ? `Ventaja casa ${c.feePct}%`
+                                      : `Comisión ${c.feePct}%`}
                                 </div>
                               </div>
                               <div className="shrink-0 text-right">

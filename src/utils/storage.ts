@@ -10,11 +10,11 @@ export const APP_CFG = {
   withdrawMin: 2000,
   turnMs: 30000,
   maxStrikes: 3,
-  botDelay: 620,
+  botDelay: 360,
   payDelay: 2200,
   kycDelay: 1800,
   freeNameChanges: 2,
-  nameChangeCostCents: 200, // 20 Créditos (S/ 2.00)
+  nameChangeCostCents: 200, // 20 Créditos enteros (S/ 2.00)
 };
 
 const DB_KEY = 'ludoNavidad.demo.v2';
@@ -24,13 +24,42 @@ const HOUSE_COMM_KEY = 'ludoCash.houseCommissions.v1';
 const TREASURY_LOG_KEY = 'ludoCash.treasuryLogs.v1';
 const HOUSE_FEE_LOCAL_KEY = 'ludoCash.houseFeePct.v1';
 
+// Integer-only currency rounding (cents for balance, whole numbers for coins)
+export function roundCurrency(val: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.round(val);
+}
+
+// Snap Credits cents to integer Credits (multiples of 10 cents = 1 Cr)
+export function toIntegerCreditCents(credits: number): number {
+  if (!Number.isFinite(credits)) return 0;
+  return Math.max(0, Math.round(credits) * 10);
+}
+
+export function centsToWholeCredits(cents: number): number {
+  if (!Number.isFinite(cents)) return 0;
+  const sign = cents < 0 ? -1 : 1;
+  return sign * Math.floor(Math.abs(Math.round(cents)) / 10);
+}
+
 export function formatMoney(cents: number): string {
-  return 'S/ ' + (Number(cents || 0) / 100).toFixed(2);
+  return 'S/ ' + (Math.round(Number(cents || 0)) / 100).toFixed(2);
+}
+
+export function formatCoins(coins: number): string {
+  const v = Math.floor(Math.max(0, Number(coins || 0)));
+  return v.toLocaleString('es-PE');
 }
 
 export function formatCredits(cents: number): string {
-  const val = Number(cents || 0) / 10;
-  return Math.abs(val % 1) < 0.01 ? String(Math.round(val)) : val.toFixed(1).replace(/\.0$/, '');
+  const cleanCents = Math.round(Number(cents || 0));
+  const wholeCr = centsToWholeCredits(cleanCents);
+  return wholeCr.toLocaleString('es-PE');
+}
+
+export function formatCreditsInput(cents: number): string {
+  const wholeCr = Math.max(0, centsToWholeCredits(Number(cents || 0)));
+  return String(wholeCr);
 }
 
 export function formatCreditsLabel(cents: number): string {
@@ -71,12 +100,12 @@ export function hydrateUserAccount(u: Partial<UserAccount>, username = ''): User
   return {
     playerId: u.playerId || generatePlayerId(username || u.hash || String(u.created || Math.random())),
     hash: u.hash || '',
-    balance: Number(u.balance || 0),
-    coins: typeof u.coins === 'number' ? u.coins : 150,
+    balance: Math.max(0, Math.floor(Number(u.balance || 0))),
+    coins: typeof u.coins === 'number' ? Math.max(0, Math.floor(u.coins)) : 150,
     kyc: u.kyc || 'none',
-    played: Number(u.played || 0),
-    wins: Number(u.wins || 0),
-    excludedUntil: Number(u.excludedUntil || 0),
+    played: Math.max(0, Math.floor(Number(u.played || 0))),
+    wins: Math.max(0, Math.floor(Number(u.wins || 0))),
+    excludedUntil: Math.max(0, Math.floor(Number(u.excludedUntil || 0))),
     movs: Array.isArray(u.movs) ? u.movs : [],
     created: Number(u.created || Date.now()),
     friends: Array.isArray(u.friends) ? u.friends : [],
@@ -88,7 +117,11 @@ export function hydrateUserAccount(u: Partial<UserAccount>, username = ''): User
     equippedPiece: u.equippedPiece || 'clasica',
     equippedDice: u.equippedDice || 'marfil',
     equippedMusic: u.equippedMusic || 'christmas_menu',
-    nameChangesUsed: typeof u.nameChangesUsed === 'number' ? Math.max(0, Math.round(u.nameChangesUsed)) : 0,
+    nameChangesUsed: typeof u.nameChangesUsed === 'number' ? Math.max(0, Math.floor(u.nameChangesUsed)) : 0,
+    claimedMissions: Array.isArray(u.claimedMissions) ? u.claimedMissions.map(String) : [],
+    clawPlayed: Math.max(0, Math.floor(Number(u.clawPlayed || 0))),
+    bingoPlayed: Math.max(0, Math.floor(Number(u.bingoPlayed || 0))),
+    arcadePlayed: Math.max(0, Math.floor(Number(u.arcadePlayed || 0))),
   };
 }
 

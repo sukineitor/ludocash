@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Coins, Crown, Dices, Sparkles } from 'lucide-react';
+import { sound } from '../utils/sound';
 
 interface LoadingSplashProps {
   onFinish: () => void;
 }
 
-const SPLASH_IMAGE = '/assets/aistudio/Ludo_Cash__Corona_y_fortuna_3610efa0.png';
+const SPLASH_IMAGE = '/assets/aistudio/Gemini_Generated_Image_hin7g9hin7g9hin7_93c592d9.jpeg';
 
 export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
   const [progress, setProgress] = useState(0);
@@ -13,6 +14,7 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
+    sound.startBackgroundMusic();
     const start = performance.now();
     const duration = 2400; // 2.4s smooth loading sequence
     let rafId = 0;
@@ -21,7 +23,6 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
     const tick = (now: number) => {
       const elapsed = now - start;
       const t = Math.min(1, elapsed / duration);
-      // Smooth ease-out curve with slight micro-steps feel
       const eased = 1 - Math.pow(1 - t, 2.2);
       const pct = Math.min(100, Math.round(eased * 100));
       setProgress(pct);
@@ -45,6 +46,7 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
   }, [onFinish]);
 
   const handleSkip = () => {
+    sound.unlockAudio();
     if (exiting) return;
     setProgress(100);
     setExiting(true);
@@ -55,14 +57,14 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
 
   return (
     <div
+      onPointerDown={() => sound.unlockAudio()}
       className={`fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden bg-[#030e2c] px-4 py-6 transition-opacity duration-300 ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       role="status"
       aria-live="polite"
-      aria-label="Cargando LUDO CASH"
+      aria-label="Cargando LUCK CASH"
     >
-      {/* Ambient deep royal blue & gold glow backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -76,22 +78,20 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
         className="pointer-events-none absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ffd166]/15 blur-3xl"
       />
 
-      {/* Quick skip action */}
       <button
         type="button"
         onClick={handleSkip}
-        className="absolute right-4 top-4 z-20 rounded-xl border border-white/15 bg-black/35 px-3 py-1.5 text-xs font-semibold text-white/80 backdrop-blur-sm transition hover:border-[#ffd166]/60 hover:text-[#ffd166] active:scale-95"
+        className="absolute right-4 top-4 z-20 rounded-xl border border-white/15 bg-black/35 px-3 py-1.5 text-xs font-semibold text-white/80 backdrop-blur-sm transition hover:border-[#ffd166]/60 hover:text-[#ffd166] active:scale-95 cursor-pointer"
       >
         Omitir
       </button>
 
-      {/* Center hero artwork + loading bar */}
       <div className="relative z-10 flex w-full max-w-[400px] flex-col items-center">
         <div className="relative flex w-full items-center justify-center overflow-hidden rounded-[28px] border-2 border-[#ffd166]/65 bg-[#04143d] shadow-[0_24px_64px_rgba(0,0,0,0.75)]">
           {!imgFailed ? (
             <img
               src={SPLASH_IMAGE}
-              alt="LUDO CASH Corona y Fortuna"
+              alt="LUCK CASH Arcade y Casino"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
               className="max-h-[64vh] w-full object-cover object-center select-none"
@@ -102,21 +102,18 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
                 <Crown className="h-11 w-11" />
               </div>
               <div className="bg-gradient-to-r from-[#fff3c4] via-[#ffd166] to-[#e59a18] bg-clip-text text-4xl font-black tracking-wide text-transparent">
-                LUDO CASH
+                LUCK CASH
               </div>
             </div>
           )}
 
-          {/* Subtle bottom scrim so loader blends cleanly */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#020a21]/90 via-[#020a21]/35 to-transparent"
           />
         </div>
 
-        {/* Loading indicator cluster */}
         <div className="mt-5 w-full max-w-[320px] space-y-2.5">
-          {/* Icon stage milestones */}
           <div className="flex items-center justify-between px-1 text-[#bfe0cd]">
             <div className="flex items-center gap-2">
               <span
@@ -159,7 +156,6 @@ export const LoadingSplash: React.FC<LoadingSplashProps> = ({ onFinish }) => {
             </span>
           </div>
 
-          {/* Smooth progress bar */}
           <div className="h-3.5 w-full overflow-hidden rounded-full border border-[#ffd166]/45 bg-[#081b4d] p-0.5 shadow-inner">
             <div
               className="relative h-full w-full origin-left rounded-full bg-gradient-to-r from-[#d99b1e] via-[#ffd166] to-[#fff1b8] transition-transform duration-75"

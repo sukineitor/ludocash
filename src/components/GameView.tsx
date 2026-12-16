@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bot,
@@ -41,6 +41,7 @@ import {
   applyRoll,
   botChoosePiece,
   buildSeats,
+  cellForPiece,
   createInitialGame,
   determineTimedWinner,
   getArenaConfig,
@@ -269,13 +270,27 @@ export const GameView: React.FC<GameViewProps> = ({
   const lastCountdownSecRef = useRef<number | null>(null);
   const remoteRollRef = useRef<number>(initialRoom?.rollCount ?? 0);
   const lastRemoteChatRef = useRef<string>(initialRoom?.lastChatId ?? '');
+  const lastRemoteProcessedRef = useRef<{
+    state: LudoState;
+    rollCount: number;
+    kills: number[];
+  }>({
+    state: initialRoom
+      ? roomToLudoState(initialRoom)
+      : createInitialGame(playerCount, isTimedMode),
+    rollCount: initialRoom?.rollCount ?? 0,
+    kills: initialRoom ? [...initialRoom.kills].slice(0, playerCount) : Array(playerCount).fill(0),
+  });
+  const remoteAnimChainRef = useRef<Promise<void>>(Promise.resolve());
+  const remotePlayingRef = useRef(false);
+  const lastTurnHudSecRef = useRef<number>(Math.ceil(APP_CFG.turnMs / 1000));
+  const lastMatchHudSecRef = useRef<number>(Math.ceil(matchDurationMs / 1000));
 
   useEffect(() => {
     mountedRef.current = true;
-    sound.startMatchMusic(equippedMusic, isTimedMode);
+    sound.startBackgroundMusic();
     return () => {
       mountedRef.current = false;
-      sound.stopMusic();
       if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
     };
   }, [equippedMusic, isTimedMode]);
@@ -309,7 +324,6 @@ export const GameView: React.FC<GameViewProps> = ({
     (winnerSeatIdx: number, reason: string, quitting = false) => {
       if (finishedRef.current) return;
       finishedRef.current = true;
-      sound.stopMusic();
       const winnerSeat = seats[winnerSeatIdx] || seats[0];
       const won = isRemoteMatch ? winnerSeat.uid === currentUid : winnerSeatIdx === 0;
       onFinishGame(won, winnerSeat.name, reason, quitting);
@@ -414,64 +428,251 @@ export const GameView: React.FC<GameViewProps> = ({
         }
       }
 
-      // Check remote roll event animation
-      if (room.rollCount > remoteRollRef.current) {
-        const prevTurn = stateRef.current.turn;
-        const rolledVal = room.stateDice;
-        remoteRollRef.current = room.rollCount;
-        if (rolledVal !== null && seats[prevTurn]?.uid !== currentUid) {
-          sound.playDiceRoll();
-          setSeatDice((prev) => ({
-            ...prev,
-            [prevTurn]: {
-              value: rolledVal,
-              rollCount: (prev[prevTurn]?.rollCount || 0) + 1,
-              rolling: true,
-            },
-          }));
-          window.setTimeout(() => {
-            if (!mountedRef.current) return;
-            setSeatDice((prev) => ({
-              ...prev,
-              [prevTurn]: {
-                value: rolledVal,
-                rollCount: prev[prevTurn]?.rollCount || 1,
-                rolling: false,
-              },
-            }));
-          }, 620);
-        }
-      }
+      // Sequential playback queue for remote opponent dice + piece hops (no teleportation)
+      remoteAnimChainRef.current = remoteAnimChainRef.current
+        .then(async () => {
+          if (!mountedRef.current || finishedRef.current) return;
+          const prev = lastRemoteProcessedRef.current;
+          const remoteState = roomToLudoState(room);
+          const nextKills = room.kills.slice(0, playerCount);
 
-      const remoteState = roomToLudoState(room);
-      const prevTurn = stateRef.current.turn;
-      if (remoteState.turn !== prevTurn || remoteState.phase !== stateRef.current.phase) {
-        deadlineRef.current = Date.now() + APP_CFG.turnMs;
-        setTimeLeftMs(APP_CFG.turnMs);
-      }
-      setGameState(remoteState);
-      stateRef.current = remoteState;
-      setVisualPieces(remoteState.pieces.map((row) => [...row]));
-      const nextKills = room.kills.slice(0, playerCount);
-      killsRef.current = nextKills;
-      setKills(nextKills);
+          const samePieces = prev.state.pieces.every((row, s) =>
+            row.every((p, idx) => p === remoteState.pieces[s]?.[idx])
+          );
+          const isNoOp =
+            room.rollCount === prev.rollCount &&
+            prev.state.turn === remoteState.turn &&
+            prev.state.phase === remoteState.phase &&
+            prev.state.dice === remoteState.dice &&
+            prev.state.winner === remoteState.winner &&
+            samePieces &&
+            room.status !== 'finished';
+          if (isNoOp) return;
 
-      if (room.status === 'finished' && !finishedRef.current) {
-        const wIdx =
-          room.stateWinner !== null
-            ? room.stateWinner
-            : Math.max(
-                0,
-                seats.findIndex((s) => s.uid === room.winnerUid)
+          const actorSeat = prev.state.turn;
+          const isOpponentAction = seats[actorSeat]?.uid !== currentUid;
+
+          if (room.rollCount > prev.rollCount) {
+            remoteRollRef.current = Math.max(remoteRollRef.current, room.rollCount);
+            if (isOpponentAction && room.stateDice !== null) {
+              remotePlayingRef.current = true;
+              setIsAnimating(true);
+              animatingRef.current = true;
+              sound.playDiceRoll();
+              setSeatDice((sd) => ({
+                ...sd,
+                [actorSeat]: {
+                  value: room.stateDice,
+                  rollCount: (sd[actorSeat]?.rollCount || 0) + 1,
+                  rolling: true,
+                },
+              }));
+              await new Promise((r) => setTimeout(r, 340));
+              if (!mountedRef.current || finishedRef.current) return;
+              setSeatDice((sd) => ({
+                ...sd,
+                [actorSeat]: {
+                  value: room.stateDice,
+                  rollCount: sd[actorSeat]?.rollCount || 1,
+                  rolling: false,
+                },
+              }));
+            }
+          }
+
+          let triggeredGoalCelebration = false;
+          const finishPos = getArenaConfig(remoteState).finishPos;
+
+          if (isOpponentAction) {
+            const oldRow = prev.state.pieces[actorSeat] || [];
+            const newRow = remoteState.pieces[actorSeat] || [];
+            const movedPieceId = oldRow.findIndex((pos, idx) => pos !== newRow[idx]);
+            if (movedPieceId >= 0) {
+              remotePlayingRef.current = true;
+              setIsAnimating(true);
+              animatingRef.current = true;
+              const fromPos = oldRow[movedPieceId];
+              const toPos = newRow[movedPieceId];
+              const diceUsed = room.stateDice ?? 0;
+              let steps = getStepSequence(
+                fromPos,
+                diceUsed,
+                Boolean(remoteState.allowAnyStart),
+                remoteState.arena
               );
-        const reason =
-          room.winnerUid && room.stateWinner === null
-            ? 'El oponente abandonó la mesa'
-            : isTimedMode
-              ? 'Tiempo finalizado'
-              : 'Completó las 4 fichas en la meta';
-        finalizeMatch(wIdx, reason, false);
-      }
+              if (steps.length === 0 || steps[steps.length - 1] !== toPos) {
+                steps = [toPos];
+              }
+              const pieceKey = `${actorSeat}-${movedPieceId}`;
+              for (let i = 0; i < steps.length; i++) {
+                if (!mountedRef.current || finishedRef.current) break;
+                const stepPos = steps[i];
+                setHoppingPieceKey(pieceKey);
+                setHopPulseTick((t) => t + 1);
+                setVisualPieces((vp) =>
+                  vp.map((r, rIdx) => {
+                    if (rIdx !== actorSeat) return r;
+                    const copy = [...r];
+                    copy[movedPieceId] = stepPos;
+                    return copy;
+                  })
+                );
+                sound.playHop(i);
+                await new Promise((r) => setTimeout(r, 75));
+              }
+              if (!mountedRef.current || finishedRef.current) return;
+              setHoppingPieceKey(null);
+
+              const capturedList: { seat: number; color: number; x: number; y: number }[] = [];
+              const landingColor = remoteState.colors[actorSeat];
+              const [gx, gy] = cellForPiece(landingColor, toPos, movedPieceId, remoteState.arena);
+              prev.state.pieces.forEach((otherRow, sIdx) => {
+                if (sIdx === actorSeat) return;
+                otherRow.forEach((pPos, kIdx) => {
+                  const afterPos = remoteState.pieces[sIdx]?.[kIdx];
+                  if (pPos !== afterPos) {
+                    capturedList.push({
+                      seat: sIdx,
+                      color: remoteState.colors[sIdx],
+                      x: gx,
+                      y: gy,
+                    });
+                  }
+                });
+              });
+
+              if (capturedList.length > 0) {
+                const humanWasKilled = capturedList.some((c) => c.seat === mySeatIndex);
+                if (humanWasKilled) sound.playDeath();
+                else sound.playCapture();
+                capturedList.forEach((cap) => {
+                  const victimSeat = seats[cap.seat];
+                  const evId = `rcap-${Date.now()}-${Math.random()}`;
+                  setCaptureEvents((ce) => [
+                    ...ce,
+                    {
+                      id: evId,
+                      x: cap.x,
+                      y: cap.y,
+                      attackerName: seats[actorSeat]?.name || 'Rival',
+                      victimName: victimSeat?.name || 'Jugador',
+                      victimColor: cap.color,
+                    },
+                  ]);
+                  setTimeout(() => {
+                    if (mountedRef.current) {
+                      setCaptureEvents((ce) => ce.filter((x) => x.id !== evId));
+                    }
+                  }, 1300);
+                });
+              }
+
+              if (!isTimedMode && toPos === finishPos && fromPos !== toPos) {
+                triggeredGoalCelebration = true;
+                sound.playGoal();
+                setGoalConfettiKey((k) => k + 1);
+                const finishedCount = newRow.filter((p) => p === finishPos).length;
+                const gId = `rgoal-${Date.now()}-${Math.random()}`;
+                setGoalEvents((ge) => [
+                  ...ge,
+                  {
+                    id: gId,
+                    playerName: seats[actorSeat]?.name || 'Rival',
+                    colorIndex: remoteState.colors[actorSeat],
+                    finishedCount,
+                  },
+                ]);
+                setTimeout(() => {
+                  if (mountedRef.current) {
+                    setGoalEvents((ge) => ge.filter((x) => x.id !== gId));
+                  }
+                }, 1500);
+              }
+            } else if (!isTimedMode) {
+              // Fallback: detect any opponent goal arrival even if two rapid turns coalesced
+              for (let sIdx = 0; sIdx < remoteState.pieces.length; sIdx++) {
+                if (seats[sIdx]?.uid === currentUid) continue;
+                const beforeFinished = (prev.state.pieces[sIdx] || []).filter((p) => p === finishPos).length;
+                const afterFinished = (remoteState.pieces[sIdx] || []).filter((p) => p === finishPos).length;
+                if (afterFinished > beforeFinished) {
+                  triggeredGoalCelebration = true;
+                  sound.playGoal();
+                  setGoalConfettiKey((k) => k + 1);
+                  const gId = `rgoal-fb-${Date.now()}-${Math.random()}`;
+                  setGoalEvents((ge) => [
+                    ...ge,
+                    {
+                      id: gId,
+                      playerName: seats[sIdx]?.name || 'Rival',
+                      colorIndex: remoteState.colors[sIdx],
+                      finishedCount: afterFinished,
+                    },
+                  ]);
+                  setTimeout(() => {
+                    if (mountedRef.current) {
+                      setGoalEvents((ge) => ge.filter((x) => x.id !== gId));
+                    }
+                  }, 1500);
+                  break;
+                }
+              }
+            }
+          }
+
+          if (remotePlayingRef.current) {
+            remotePlayingRef.current = false;
+            setIsAnimating(false);
+            animatingRef.current = false;
+          }
+
+          lastRemoteProcessedRef.current = {
+            state: remoteState,
+            rollCount: room.rollCount,
+            kills: nextKills,
+          };
+
+          if (isOpponentAction) {
+            if (
+              remoteState.turn !== stateRef.current.turn ||
+              remoteState.phase !== stateRef.current.phase
+            ) {
+              deadlineRef.current = Date.now() + APP_CFG.turnMs;
+              lastTurnHudSecRef.current = Math.ceil(APP_CFG.turnMs / 1000);
+              setTimeLeftMs(APP_CFG.turnMs);
+            }
+            setGameState(remoteState);
+            stateRef.current = remoteState;
+            setVisualPieces(remoteState.pieces.map((row) => [...row]));
+            killsRef.current = nextKills;
+            setKills(nextKills);
+          }
+
+          if (room.status === 'finished' && !finishedRef.current) {
+            const wIdx =
+              room.stateWinner !== null
+                ? room.stateWinner
+                : Math.max(
+                    0,
+                    seats.findIndex((s) => s.uid === room.winnerUid)
+                  );
+            const reason =
+              room.winnerUid && room.stateWinner === null
+                ? 'El oponente abandonó la mesa'
+                : isTimedMode
+                  ? 'Tiempo finalizado'
+                  : 'Completó las 4 fichas en la meta';
+            if (triggeredGoalCelebration) {
+              await new Promise((r) => setTimeout(r, 650));
+              if (!mountedRef.current || finishedRef.current) return;
+            }
+            finalizeMatch(wIdx, reason, false);
+          }
+        })
+        .catch(() => {
+          remotePlayingRef.current = false;
+          setIsAnimating(false);
+          animatingRef.current = false;
+        });
     });
     return unsub;
   }, [
@@ -479,6 +680,7 @@ export const GameView: React.FC<GameViewProps> = ({
     roomId,
     seats,
     currentUid,
+    mySeatIndex,
     playerCount,
     isTimedMode,
     showFloatingSeatBubble,
@@ -604,24 +806,36 @@ export const GameView: React.FC<GameViewProps> = ({
       animatingRef.current = true;
       const pieceKey = `${seatIdx}-${pieceId}`;
 
+      // Precompute outcome and broadcast concurrently at t=0 so rival stays in real-time sync
+      const res = applyMove(current, pieceId);
+      const nextKillsSnapshot = [...killsRef.current];
+      if (res.capturedTargets.length > 0) {
+        nextKillsSnapshot[seatIdx] = (nextKillsSnapshot[seatIdx] || 0) + res.capturedTargets.length;
+      }
+      const syncPromise = isRemoteMatch
+        ? syncRemoteTurn(res.nextState, nextKillsSnapshot, remoteRollRef.current)
+        : Promise.resolve();
+
       for (let i = 0; i < steps.length; i++) {
         if (!mountedRef.current || finishedRef.current) return;
         const stepPos = steps[i];
         setHoppingPieceKey(pieceKey);
         setHopPulseTick((t) => t + 1);
-        setVisualPieces((prev) => {
-          const next = prev.map((row) => [...row]);
-          next[seatIdx][pieceId] = stepPos;
-          return next;
-        });
+        setVisualPieces((prev) =>
+          prev.map((row, rIdx) => {
+            if (rIdx !== seatIdx) return row;
+            const copy = [...row];
+            copy[pieceId] = stepPos;
+            return copy;
+          })
+        );
         sound.playHop(i);
-        await new Promise((r) => setTimeout(r, 140));
+        await new Promise((r) => setTimeout(r, 75));
       }
 
       if (!mountedRef.current || finishedRef.current) return;
       setHoppingPieceKey(null);
 
-      const res = applyMove(current, pieceId);
       setGameState(res.nextState);
       stateRef.current = res.nextState;
       setVisualPieces(res.nextState.pieces.map((row) => [...row]));
@@ -633,8 +847,8 @@ export const GameView: React.FC<GameViewProps> = ({
         } else {
           sound.playCapture();
         }
-        killsRef.current[seatIdx] = (killsRef.current[seatIdx] || 0) + res.capturedTargets.length;
-        setKills([...killsRef.current]);
+        killsRef.current = nextKillsSnapshot;
+        setKills(nextKillsSnapshot);
         res.capturedTargets.forEach((cap) => {
           const victimSeat = seats[cap.seat];
           const evId = `cap-${Date.now()}-${Math.random()}`;
@@ -690,7 +904,7 @@ export const GameView: React.FC<GameViewProps> = ({
       }
 
       if (isRemoteMatch) {
-        await syncRemoteTurn(res.nextState, killsRef.current, remoteRollRef.current);
+        await syncPromise;
       }
 
       setIsAnimating(false);
@@ -727,6 +941,7 @@ export const GameView: React.FC<GameViewProps> = ({
     if (isRemoteMatch && seat?.uid !== currentUid) return;
 
     const rolled = rollDieValue();
+    const next = applyRoll(current, rolled);
 
     sound.unlockAudio();
     setDiceRolling(true);
@@ -743,10 +958,14 @@ export const GameView: React.FC<GameViewProps> = ({
     }));
     sound.playDiceRoll();
 
-    await new Promise((r) => setTimeout(r, 640));
+    // Broadcast roll immediately at t=0 so rival's dice starts rolling almost simultaneously
+    if (isRemoteMatch) {
+      void syncRemoteTurn(next, killsRef.current, nextRollCount);
+    }
+
+    await new Promise((r) => setTimeout(r, 340));
     if (!mountedRef.current || finishedRef.current) return;
 
-    const next = applyRoll(current, rolled);
     setDiceRolling(false);
     setSeatDice((prev) => ({
       ...prev,
@@ -759,10 +978,6 @@ export const GameView: React.FC<GameViewProps> = ({
     animatingRef.current = false;
     setGameState(next);
     stateRef.current = next;
-
-    if (isRemoteMatch) {
-      syncRemoteTurn(next, killsRef.current, nextRollCount);
-    }
 
     if (!next.passed && rolled === 6 && seat.isBot && Math.random() < 0.45) {
       pushBotChat(seat, pickRandom(BOT_CHAT_REACTIONS.rolledSix));
@@ -813,11 +1028,14 @@ export const GameView: React.FC<GameViewProps> = ({
 
       if (isTimedMode) {
         const matchLeft = Math.max(0, matchDeadlineRef.current - Date.now());
-        setMatchTimeLeftMs(matchLeft);
+        const matchSec = Math.ceil(matchLeft / 1000);
+        if (matchSec !== lastMatchHudSecRef.current) {
+          lastMatchHudSecRef.current = matchSec;
+          setMatchTimeLeftMs(matchLeft);
+        }
         if (matchLeft > 0) {
-          const secs = Math.ceil(matchLeft / 1000);
-          if (secs <= 10 && secs !== lastCountdownSecRef.current) {
-            lastCountdownSecRef.current = secs;
+          if (matchSec <= 10 && matchSec !== lastCountdownSecRef.current) {
+            lastCountdownSecRef.current = matchSec;
             sound.playCountdownTick();
           }
         }
@@ -825,6 +1043,7 @@ export const GameView: React.FC<GameViewProps> = ({
           if (hasTimedKillTieOrZero(stateRef.current, killsRef.current)) {
             matchDeadlineRef.current = Date.now() + 30000;
             lastCountdownSecRef.current = null;
+            lastMatchHudSecRef.current = 30;
             setMatchTimeLeftMs(30000);
             setOvertimeBanner(true);
             sound.playGoal();
@@ -852,37 +1071,54 @@ export const GameView: React.FC<GameViewProps> = ({
 
       if (
         !isLocalMode &&
-        !isRemoteMatch &&
         offlineSinceRef.current !== null &&
         Date.now() - offlineSinceRef.current >= APP_CFG.turnMs &&
-        !autoBotSeatsRef.current[0]
+        !autoBotSeatsRef.current[mySeatIndex]
       ) {
-        activateAutoBot(0);
+        activateAutoBot(mySeatIndex);
       }
 
       if (animatingRef.current) return;
       const cur = stateRef.current;
       const activeSeat = seats[cur.turn];
       if (!activeSeat || activeSeat.isBot || autoBotSeatsRef.current[cur.turn] || cur.phase === 'finished') {
-        setTimeLeftMs(APP_CFG.turnMs);
+        const fullSec = Math.ceil(APP_CFG.turnMs / 1000);
+        if (lastTurnHudSecRef.current !== fullSec) {
+          lastTurnHudSecRef.current = fullSec;
+          setTimeLeftMs(APP_CFG.turnMs);
+        }
         return;
       }
 
       const left = Math.max(0, deadlineRef.current - Date.now());
-      setTimeLeftMs(left);
+      const leftSec = Math.ceil(left / 1000);
+      if (leftSec !== lastTurnHudSecRef.current) {
+        lastTurnHudSecRef.current = leftSec;
+        setTimeLeftMs(left);
+      }
 
       if (left <= 0) {
-        if (isLocalMode || isRemoteMatch) {
-          deadlineRef.current = Date.now() + APP_CFG.turnMs;
-        } else {
+        if (!isRemoteMatch || activeSeat.uid === currentUid) {
           activateAutoBot(cur.turn);
-          deadlineRef.current = Date.now() + APP_CFG.turnMs;
         }
+        deadlineRef.current = Date.now() + APP_CFG.turnMs;
+        lastTurnHudSecRef.current = Math.ceil(APP_CFG.turnMs / 1000);
+        setTimeLeftMs(APP_CFG.turnMs);
       }
-    }, 200);
+    }, 250);
 
     return () => window.clearInterval(interval);
-  }, [seats, isTimedMode, isLocalMode, isRemoteMatch, activateAutoBot, syncRemoteTurn, finalizeMatch]);
+  }, [
+    seats,
+    isTimedMode,
+    isLocalMode,
+    isRemoteMatch,
+    currentUid,
+    mySeatIndex,
+    activateAutoBot,
+    syncRemoteTurn,
+    finalizeMatch,
+  ]);
 
   // Auto-move when the local controlling human player only has ONE legal piece that can move
   useEffect(() => {
@@ -899,7 +1135,7 @@ export const GameView: React.FC<GameViewProps> = ({
         if (stateRef.current.phase === 'move') {
           executeMove(ids[0]);
         }
-      }, 240);
+      }, 120);
       return () => window.clearTimeout(timer);
     }
   }, [gameState, isAnimating, diceRolling, seats, autoBotSeats, isRemoteMatch, currentUid, executeMove]);
@@ -910,6 +1146,7 @@ export const GameView: React.FC<GameViewProps> = ({
     if (gameState.phase === 'finished') return;
     const activeSeat = seats[gameState.turn];
     if (!activeSeat || (!activeSeat.isBot && !autoBotSeats[activeSeat.seatIndex])) return;
+    if (isRemoteMatch && activeSeat.uid !== currentUid) return;
 
     const timer = window.setTimeout(() => {
       if (!mountedRef.current || finishedRef.current || animatingRef.current) return;
@@ -922,7 +1159,18 @@ export const GameView: React.FC<GameViewProps> = ({
     }, APP_CFG.botDelay);
 
     return () => window.clearTimeout(timer);
-  }, [gameState, isAnimating, diceRolling, seats, autoBotSeats, isTimedMode, executeRoll, executeMove]);
+  }, [
+    gameState,
+    isAnimating,
+    diceRolling,
+    seats,
+    autoBotSeats,
+    isRemoteMatch,
+    currentUid,
+    isTimedMode,
+    executeRoll,
+    executeMove,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1072,6 +1320,10 @@ export const GameView: React.FC<GameViewProps> = ({
   const matchMM = String(Math.floor(matchSecsTotal / 60)).padStart(2, '0');
   const matchSS = String(matchSecsTotal % 60).padStart(2, '0');
   const isLowMatchTime = isTimedMode && matchSecsTotal <= 20;
+  const boardState = useMemo(
+    () => ({ ...gameState, pieces: visualPieces }),
+    [gameState, visualPieces]
+  );
 
   // Unified Ludo Club-style Corner Pod strictly OUTSIDE the board corners
   const renderCornerPod = (colorIdx: number, isTopRow: boolean, side: 'left' | 'right') => {
@@ -1095,8 +1347,8 @@ export const GameView: React.FC<GameViewProps> = ({
 
     const diceNode = (
       <div
-        className={`shrink-0 transition-transform duration-200 ${
-          isTurn ? 'scale-105' : 'opacity-80 scale-95'
+        className={`shrink-0 transition-opacity duration-200 ${
+          isTurn ? 'opacity-100' : 'opacity-80 scale-95'
         }`}
       >
         <Dice3D
@@ -1142,7 +1394,7 @@ export const GameView: React.FC<GameViewProps> = ({
                 strokeLinecap="round"
                 strokeDasharray={avatarRingCirc}
                 strokeDashoffset={isMyControlTurn ? avatarRingOffset : 0}
-                className="transition-all duration-200"
+                className="transition-[stroke-dashoffset] duration-700 ease-linear"
               />
             )}
           </svg>
@@ -1168,7 +1420,7 @@ export const GameView: React.FC<GameViewProps> = ({
             )}
           </div>
           <div
-            className={`mt-0.5 flex items-center gap-1 text-[10px] font-bold tabular-nums leading-none ${
+            className={`mt-1 flex items-center gap-1.5 text-[10px] font-bold tabular-nums leading-none ${
               side === 'right' ? 'justify-end' : ''
             }`}
           >
@@ -1182,7 +1434,7 @@ export const GameView: React.FC<GameViewProps> = ({
             )}
             {isTurn && (
               <span
-                className="rounded px-1 py-0.5 text-[8.5px] font-black uppercase text-white"
+                className="rounded px-1.5 py-0.5 text-[8.5px] font-black uppercase text-white"
                 style={{ background: teamColor }}
               >
                 {gameState.phase === 'roll'
@@ -1192,33 +1444,45 @@ export const GameView: React.FC<GameViewProps> = ({
                   : `#${gameState.dice}`}
               </span>
             )}
-            {isControllable && (
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenEmojiSeatIdx((prev) =>
-                    prev === seat.seatIndex ? null : seat.seatIndex
-                  )
-                }
-                aria-label={`Emojis de ${seat.name}`}
-                className={`inline-flex h-5 w-5 items-center justify-center rounded-md border text-[11px] transition active:scale-90 cursor-pointer ${
-                  emojiPickerOpen
-                    ? 'border-[#ffd166] bg-[#ffd166] text-[#2a1b00]'
-                    : 'border-white/20 bg-black/35 text-white hover:bg-white/15'
-                }`}
-              >
-                😄
-              </button>
-            )}
           </div>
         </div>
       </div>
     );
 
+    const emojiTriggerBar = isControllable ? (
+      <div
+        className={`flex items-center ${side === 'right' ? 'justify-end' : 'justify-start'} ${
+          isTopRow ? 'mb-1' : 'mt-1.5'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setOpenEmojiSeatIdx((prev) =>
+              prev === seat.seatIndex ? null : seat.seatIndex
+            )
+          }
+          aria-label={`Emojis de ${seat.name}`}
+          className={`inline-flex h-8 items-center gap-1 rounded-xl border-2 px-2.5 text-base leading-none shadow-sm transition-transform active:scale-90 cursor-pointer ${
+            emojiPickerOpen
+              ? 'border-[#ffd166] bg-[#ffd166] text-[#2a1b00]'
+              : 'border-[#ffd166]/65 bg-[#0a3822] text-white hover:bg-[#145938]'
+          }`}
+        >
+          <span>😄</span>
+          <span className="text-[10px] font-extrabold uppercase tracking-wide">Reacciones</span>
+        </button>
+      </div>
+    ) : null;
+
     return (
-      <div className={`relative flex flex-col ${emojiPickerOpen ? 'z-50' : 'z-30'}`}>
+      <div
+        className={`relative flex ${isTopRow ? 'flex-col-reverse' : 'flex-col'} ${
+          emojiPickerOpen ? 'z-50' : 'z-30'
+        }`}
+      >
         <div
-          className={`relative flex min-h-[58px] items-center justify-between gap-1.5 rounded-2xl border-2 px-2 py-1.5 transition-all ${
+          className={`relative flex min-h-[58px] items-center justify-between gap-2.5 rounded-2xl border-2 px-2.5 py-1.5 transition-all ${
             isTurn
               ? 'bg-[#0f4a2f]/95 ring-2 ring-[#ffd166]/80 shadow-lg'
               : 'border-white/12 bg-[#072b1c]/85 opacity-88'
@@ -1264,6 +1528,8 @@ export const GameView: React.FC<GameViewProps> = ({
           </AnimatePresence>
         </div>
 
+        {emojiTriggerBar}
+
         {/* Collapsible Square Animated Emoji Deck */}
         <AnimatePresence>
           {emojiPickerOpen && (
@@ -1272,7 +1538,7 @@ export const GameView: React.FC<GameViewProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: isTopRow ? -6 : 6 }}
               transition={{ duration: 0.14 }}
-              className={`absolute z-50 w-[212px] rounded-2xl border border-[#ffd166]/65 bg-[#06281a]/96 p-2 shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md ${
+              className={`absolute z-50 w-[212px] rounded-2xl border border-[#ffd166]/65 bg-[#06281a]/98 p-2 shadow-[0_14px_34px_rgba(0,0,0,0.8)] ${
                 isTopRow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
               } ${side === 'right' ? 'right-0' : 'left-0'}`}
             >
@@ -1309,7 +1575,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 flex h-[100dvh] flex-col overflow-hidden bg-[radial-gradient(900px_500px_at_15%_-10%,#15714a_0%,transparent_60%),radial-gradient(800px_450px_at_100%_0%,#7a0f1f_0%,transparent_55%),linear-gradient(180deg,#06301f,#02150d_90%)] px-2 pb-2 pt-3 lg:overflow-y-auto lg:px-5 lg:pb-8 lg:pt-5">
-      <Snowfall zClass="z-[1]" />
+      <Snowfall zClass="z-[1]" lightweight />
       <ConfettiCanvas triggerKey={victoryConfettiKey} mode="victory" />
 
       <div className="relative z-10 mx-auto flex h-full w-full max-w-[600px] flex-col justify-between gap-1.5">
@@ -1364,13 +1630,13 @@ export const GameView: React.FC<GameViewProps> = ({
                 }
               }}
               aria-label="Enviar emotes"
-              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-transform active:scale-90 lg:hidden cursor-pointer ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-transform active:scale-90 lg:hidden cursor-pointer ${
                 chatOpen && chatTab === 'emotes'
                   ? 'border-[#ffd166] bg-[#ffd166] text-[#3a2600]'
                   : 'border-[#ffd166]/60 bg-[#0b3b27] text-white'
               }`}
             >
-              <Smile className="h-4 w-4" />
+              <Smile className="h-5 w-5" />
             </button>
 
             <button
@@ -1446,9 +1712,12 @@ export const GameView: React.FC<GameViewProps> = ({
           </div>
 
           {/* Unobstructed Center Square Board */}
-          <div className="relative z-10 mx-auto w-full max-w-[min(calc(100vw-16px),calc(100dvh-248px))] sm:max-w-[520px]">
+          <div
+            className="relative z-10 mx-auto w-full max-w-[min(calc(100vw-16px),calc(100dvh-268px))] sm:max-w-[520px]"
+            style={{ contain: 'layout paint' }}
+          >
             <LudoBoard
-              state={{ ...gameState, pieces: visualPieces }}
+              state={boardState}
               canInteract={canMove}
               hoppingPieceKey={hoppingPieceKey}
               hopPulseTick={hopPulseTick}
@@ -1457,7 +1726,7 @@ export const GameView: React.FC<GameViewProps> = ({
               goalConfettiKey={goalConfettiKey}
               boardTheme={boardTheme}
               pieceStyle={pieceStyle}
-              onSelectPiece={(id) => executeMove(id)}
+              onSelectPiece={executeMove}
             />
           </div>
 
@@ -1505,7 +1774,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
       {/* Leave Confirmation Modal */}
       {showLeaveConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-[380px] rounded-[24px] border-2 border-[#ffd166] bg-gradient-to-b from-[#14603c] to-[#0a3a25] p-6 text-center shadow-2xl">
             <div className="text-4xl">{hasStake ? '⚠️' : '🎲'}</div>
             <h2 className="mt-2 text-xl font-bold text-white">¿Salir de la mesa?</h2>
@@ -1538,7 +1807,7 @@ export const GameView: React.FC<GameViewProps> = ({
 
       {/* Match Result Modal */}
       {resultModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-[420px] rounded-[24px] border-2 border-[#ffd166] bg-gradient-to-b from-[#14603c] to-[#0a3a25] p-6 text-center shadow-2xl">
             <div className="text-5xl">{resultModal.won ? '🏆' : '🎲'}</div>
             <h2 className="mt-2 text-2xl font-bold text-white">{resultModal.title}</h2>

@@ -33,11 +33,11 @@
         },
         "balance": {
           "type": "integer",
-          "description": "Real-money balance in cents (S/)."
+          "description": "Integer credit balance in cents (1 Cr = 10 cents; whole-integer Credits only)."
         },
         "coins": {
           "type": "integer",
-          "description": "Free in-game gold coins."
+          "description": "Integer free in-game gold coins."
         },
         "kyc": {
           "type": "string",
@@ -49,11 +49,24 @@
         "wins": {
           "type": "integer"
         },
+        "clawPlayed": {
+          "type": "integer"
+        },
+        "bingoPlayed": {
+          "type": "integer"
+        },
+        "arcadePlayed": {
+          "type": "integer"
+        },
         "excludedUntil": {
           "type": "integer"
         },
         "friends": {
           "type": "array"
+        },
+        "claimedMissions": {
+          "type": "array",
+          "description": "IDs of completed missions whose coin rewards have been claimed."
         },
         "unlockedBoards": {
           "type": "array"
@@ -91,6 +104,21 @@
           "type": "string",
           "maxLength": 64,
           "description": "Most recent matchRoom ID settled or refunded atomically for anti-double-claim validation."
+        },
+        "lastMinesGameId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Legacy Mines round ID."
+        },
+        "lastArcadeGameId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Most recent integer Arcade round ID (Garra, Bingo, Dados, Rueda) settled."
+        },
+        "lastArcadeGameAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Monotonic server timestamp watermark of the most recent settled Arcade round."
         },
         "createdAt": {
           "type": "string",
@@ -137,7 +165,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["partida", "recarga", "retiro", "tienda"]
+          "enum": ["partida", "recarga", "retiro", "tienda", "mision"]
         },
         "title": {
           "type": "string",
@@ -149,10 +177,10 @@
           "maxLength": 160
         },
         "amount": {
-          "type": "integer"
+          "type": "number"
         },
         "amount0": {
-          "type": "integer"
+          "type": "number"
         },
         "status": {
           "type": "string",
@@ -166,10 +194,10 @@
           "type": "boolean"
         },
         "coinsEarned": {
-          "type": "integer"
+          "type": "number"
         },
         "coinDelta": {
-          "type": "integer"
+          "type": "number"
         },
         "createdAt": {
           "type": "string",
@@ -361,7 +389,7 @@
         },
         "entryType": {
           "type": "string",
-          "enum": ["match", "shop"]
+          "enum": ["match", "shop", "claw", "taiwan_bingo", "dice", "wheel", "mines", "roulette", "crash"]
         },
         "mode": {
           "type": "string",
@@ -371,19 +399,19 @@
           "type": "integer"
         },
         "stakeCents": {
-          "type": "integer"
+          "type": "number"
         },
         "potCents": {
-          "type": "integer"
+          "type": "number"
         },
         "prizeCents": {
-          "type": "integer"
+          "type": "number"
         },
         "feeCents": {
-          "type": "integer"
+          "type": "number"
         },
         "feePct": {
-          "type": "integer"
+          "type": "number"
         },
         "won": {
           "type": "boolean"
@@ -550,6 +578,155 @@
         }
       },
       "required": ["uid", "kind", "amount", "createdAt"]
+    },
+    "MinesGame": {
+      "title": "MinesGame",
+      "description": "Single-player 5x5 Mines round with escrowed bet and atomic payout verification.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "betKind": {
+          "type": "string",
+          "enum": ["coins", "cash"]
+        },
+        "stakeAmount": { "type": "number" },
+        "mineCount": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["playing", "cashed_out", "busted"]
+        },
+        "revealedCount": { "type": "integer" },
+        "multiplierBps": { "type": "integer" },
+        "payoutAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "betKind",
+        "stakeAmount",
+        "mineCount",
+        "status",
+        "revealedCount",
+        "multiplierBps",
+        "payoutAmount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArcadeGame": {
+      "title": "ArcadeGame",
+      "description": "Single-player integer-only arcade round (Garra Gold, Bingo Taiwanés, Dados de Oro, Rueda Imperial) with escrowed bet and atomic payout verification.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameType": {
+          "type": "string",
+          "enum": ["claw", "taiwan_bingo", "dice", "wheel"]
+        },
+        "betKind": {
+          "type": "string",
+          "enum": ["coins", "cash"]
+        },
+        "stakeAmount": { "type": "integer" },
+        "status": {
+          "type": "string",
+          "enum": ["playing", "won", "lost"]
+        },
+        "multiplierBps": { "type": "integer" },
+        "payoutAmount": { "type": "integer" },
+        "coinReward": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "gameType",
+        "betKind",
+        "stakeAmount",
+        "status",
+        "multiplierBps",
+        "payoutAmount",
+        "coinReward",
+        "summary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveBet": {
+      "title": "LiveBet",
+      "description": "Public PII-free live bet entry displayed in integer betting tables (Garra Gold, Bingo Taiwanés, Dados de Oro, Rueda Imperial).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "gameType": {
+          "type": "string",
+          "enum": ["claw", "taiwan_bingo", "dice", "wheel"]
+        },
+        "betKind": {
+          "type": "string",
+          "enum": ["coins", "cash"]
+        },
+        "stakeAmount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["playing", "won", "lost"]
+        },
+        "multiplierBps": {
+          "type": "integer"
+        },
+        "payoutAmount": {
+          "type": "integer"
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "gameType",
+        "betKind",
+        "stakeAmount",
+        "status",
+        "multiplierBps",
+        "payoutAmount",
+        "detail",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -592,6 +769,18 @@
     "/matchRooms/{roomId}/claims/{uid}": {
       "schema": { "$ref": "#/entities/MatchRoomClaim" },
       "description": "Immutable per-player settlement/refund receipt preventing double claims on a room."
+    },
+    "/minesGames/{gameId}": {
+      "schema": { "$ref": "#/entities/MinesGame" },
+      "description": "Legacy Mines round escrow and settlement records (read-only)."
+    },
+    "/arcadeGames/{gameId}": {
+      "schema": { "$ref": "#/entities/ArcadeGame" },
+      "description": "Single-player integer-only Arcade round escrow and settlement records."
+    },
+    "/liveBets/{betId}": {
+      "schema": { "$ref": "#/entities/LiveBet" },
+      "description": "Public PII-free live bet feed for Garra Gold, Bingo Taiwanés, Dados de Oro, and Rueda Imperial."
     }
   }
 }

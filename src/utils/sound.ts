@@ -4,6 +4,15 @@ export type { MusicTrackId };
 
 const MUTE_KEY = 'ludoNavidad.muted.v1';
 const MUSIC_MUTE_KEY = 'ludoNavidad.musicMuted.v1';
+const MUSIC_VOLUME_KEY = 'ludoNavidad.musicVolume.v1';
+const DEFAULT_MUSIC_VOLUME = 0.28;
+
+const BGM_PLAYLIST: readonly { src: string; title: string }[] = [
+  { src: '/assets/aistudio/Level_Up__f6a58b2f.mp3', title: 'Level Up!' },
+  { src: '/assets/aistudio/Pixel_Power_Up_e30a3600.mp3', title: 'Pixel Power Up' },
+  { src: '/assets/aistudio/Midnight_Spin__1__a325cbb6.mp3', title: 'Midnight Spin II' },
+  { src: '/assets/aistudio/Midnight_Spin_fc3f17ce.mp3', title: 'Midnight Spin' },
+];
 
 type MatchSuspenseId =
   | 'suspense_tactico'
@@ -357,6 +366,7 @@ class SoundEngine {
   private outNode: AudioNode | null = null;
   private muted: boolean = false;
   private musicMuted: boolean = false;
+  private musicVolume: number = DEFAULT_MUSIC_VOLUME;
   private musicTimer: number | null = null;
   private previewStopTimer: number | null = null;
   private currentTrack: AnyTrackId | null = null;
@@ -365,13 +375,216 @@ class SoundEngine {
   private autoRotateMatch: boolean = false;
   private preferSurvivalSuspense: boolean = false;
 
+  // HTML5 Audio randomized MP3 background soundtrack
+  private bgmAudio: HTMLAudioElement | null = null;
+  private currentBgmIndex: number = -1;
+  private bgmWanted: boolean = false;
+  private bgmPendingUnlock: boolean = false;
+  private bgmErrorStreak: number = 0;
+  private pageSuspended: boolean = false;
+  private lifecycleBound: boolean = false;
+
   constructor() {
     try {
       this.muted = localStorage.getItem(MUTE_KEY) === 'true';
       this.musicMuted = localStorage.getItem(MUSIC_MUTE_KEY) === 'true';
+      const savedVol = localStorage.getItem(MUSIC_VOLUME_KEY);
+      if (savedVol !== null) {
+        const parsed = Number(savedVol);
+        if (Number.isFinite(parsed)) {
+          this.musicVolume = Math.max(0, Math.min(1, parsed));
+        }
+      }
     } catch {
       this.muted = false;
       this.musicMuted = false;
+      this.musicVolume = DEFAULT_MUSIC_VOLUME;
+    }
+    this.bindLifecycleEvents();
+  }
+
+  private bindLifecycleEvents(): void {
+    if (this.lifecycleBound || typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    this.lifecycleBound = true;
+    this.pageSuspended = document.hidden;
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        this.suspendForBackground();
+      } else {
+        this.resumeFromBackground();
+      }
+    };
+
+    const handleSuspend = () => {
+      this.suspendForBackground();
+    };
+
+    const handleResume = () => {
+      if (!document.hidden) {
+        this.resumeFromBackground();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handleSuspend);
+    window.addEventListener('beforeunload', handleSuspend);
+    window.addEventListener('blur', handleSuspend);
+    document.addEventListener('freeze', handleSuspend);
+    window.addEventListener('pageshow', handleResume);
+    window.addEventListener('focus', handleResume);
+  }
+
+  private suspendForBackground(): void {
+    this.pageSuspended = true;
+    this.pauseMusicLoop();
+    if (this.bgmAudio && !this.bgmAudio.paused) {
+      this.bgmAudio.pause();
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  private resumeFromBackground(): void {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    this.pageSuspended = false;
+    if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.bgmWanted && !this.muted && !this.musicMuted && this.musicVolume > 0) {
+      this.tryPlayBgm();
+    }
+  }
+
+  private ensureBgmAudio(): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (!this.bgmAudio) {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.loop = false;
+      audio.volume = this.musicVolume;
+      audio.addEventListener('ended', () => {
+        this.bgmErrorStreak = 0;
+        if (this.bgmWanted && !this.pageSuspended && !this.muted && !this.musicMuted && this.musicVolume > 0) {
+          this.pickAndPlayRandomBgm();
+        }
+      });
+      audio.addEventListener('error', () => {
+        this.bgmErrorStreak += 1;
+        if (this.bgmErrorStreak < BGM_PLAYLIST.length && this.bgmWanted && !this.pageSuspended) {
+          this.pickAndPlayRandomBgm();
+        }
+      });
+      this.bgmAudio = audio;
+    }
+    this.bgmAudio.volume = this.musicVolume;
+    return this.bgmAudio;
+  }
+
+  private pickRandomIndex(): number {
+    const count = BGM_PLAYLIST.length;
+    if (count <= 1) return 0;
+    let next = Math.floor(Math.random() * count);
+    if (next === this.currentBgmIndex) {
+      next = (next + 1 + Math.floor(Math.random() * (count - 1))) % count;
+    }
+    return next;
+  }
+
+  private tryPlayBgm(): void {
+    if (this.pageSuspended || this.muted || this.musicMuted || this.musicVolume <= 0) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.pageSuspended = true;
+      return;
+    }
+    const audio = this.ensureBgmAudio();
+    if (!audio) return;
+    if (this.currentBgmIndex < 0 || !audio.src) {
+      this.currentBgmIndex = this.pickRandomIndex();
+      audio.src = BGM_PLAYLIST[this.currentBgmIndex].src;
+    }
+    audio.volume = this.musicVolume;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          this.bgmPendingUnlock = false;
+          this.bgmErrorStreak = 0;
+        })
+        .catch(() => {
+          this.bgmPendingUnlock = true;
+        });
+    }
+  }
+
+  private pickAndPlayRandomBgm(): string {
+    const audio = this.ensureBgmAudio();
+    this.currentBgmIndex = this.pickRandomIndex();
+    const chosen = BGM_PLAYLIST[this.currentBgmIndex];
+    if (audio) {
+      audio.src = chosen.src;
+      audio.currentTime = 0;
+      audio.volume = this.musicVolume;
+      this.tryPlayBgm();
+    }
+    return chosen.title;
+  }
+
+  public startBackgroundMusic(): void {
+    this.pauseMusicLoop();
+    this.bgmWanted = true;
+    const audio = this.ensureBgmAudio();
+    if (!audio) return;
+    if (this.currentBgmIndex < 0 || !audio.src) {
+      this.currentBgmIndex = this.pickRandomIndex();
+      audio.src = BGM_PLAYLIST[this.currentBgmIndex].src;
+    }
+    if (!this.pageSuspended && !this.muted && !this.musicMuted && this.musicVolume > 0) {
+      if (audio.paused) {
+        this.tryPlayBgm();
+      }
+    }
+  }
+
+  public skipBackgroundTrack(): string {
+    this.bgmWanted = true;
+    this.bgmErrorStreak = 0;
+    return this.pickAndPlayRandomBgm();
+  }
+
+  public getCurrentBgmTitle(): string {
+    if (this.currentBgmIndex >= 0 && this.currentBgmIndex < BGM_PLAYLIST.length) {
+      return BGM_PLAYLIST[this.currentBgmIndex].title;
+    }
+    return 'Música aleatoria';
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public setMusicVolume(val: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(val) ? val : DEFAULT_MUSIC_VOLUME));
+    this.musicVolume = Math.round(clamped * 100) / 100;
+    try {
+      localStorage.setItem(MUSIC_VOLUME_KEY, String(this.musicVolume));
+    } catch {
+      // ignore storage failure
+    }
+    if (this.bgmAudio) {
+      this.bgmAudio.volume = this.musicVolume;
+    }
+    if (this.musicVolume <= 0) {
+      if (this.bgmAudio && !this.bgmAudio.paused) {
+        this.bgmAudio.pause();
+      }
+    } else if (this.bgmWanted && !this.muted && !this.musicMuted && !this.pageSuspended) {
+      if (!this.bgmAudio || this.bgmAudio.paused) {
+        this.tryPlayBgm();
+      }
     }
   }
 
@@ -388,9 +601,14 @@ class SoundEngine {
     }
     if (val) {
       this.pauseMusicLoop();
-    } else if (!this.musicMuted && (this.previewingTrack || this.currentTrack)) {
+      if (this.bgmAudio && !this.bgmAudio.paused) {
+        this.bgmAudio.pause();
+      }
+    } else {
       this.ensureCtx(true);
-      this.runMusicLoop(this.previewingTrack || this.currentTrack!);
+      if (this.bgmWanted && !this.musicMuted && this.musicVolume > 0 && !this.pageSuspended) {
+        this.tryPlayBgm();
+      }
     }
   }
 
@@ -407,9 +625,12 @@ class SoundEngine {
     }
     if (val) {
       this.pauseMusicLoop();
-    } else if (!this.muted && (this.previewingTrack || this.currentTrack)) {
-      this.ensureCtx(true);
-      this.runMusicLoop(this.previewingTrack || this.currentTrack!);
+      if (this.bgmAudio && !this.bgmAudio.paused) {
+        this.bgmAudio.pause();
+      }
+    } else if (!this.muted && this.musicVolume > 0 && !this.pageSuspended) {
+      this.bgmWanted = true;
+      this.tryPlayBgm();
     }
   }
 
@@ -481,10 +702,15 @@ class SoundEngine {
 
   public unlockAudio(): void {
     if (this.muted) return;
-    const ctx = this.ensureCtx();
-    const active = this.previewingTrack || this.currentTrack;
-    if (ctx && !this.musicMuted && active && this.musicTimer === null) {
-      this.runMusicLoop(active);
+    this.ensureCtx();
+    if (
+      this.bgmWanted &&
+      !this.musicMuted &&
+      this.musicVolume > 0 &&
+      !this.pageSuspended &&
+      (this.bgmPendingUnlock || !this.bgmAudio || this.bgmAudio.paused)
+    ) {
+      this.tryPlayBgm();
     }
   }
 
@@ -580,62 +806,30 @@ class SoundEngine {
     }, track.tempoMs);
   }
 
-  public startMenuMusic(inShop: boolean, equippedMusic?: MusicTrackId): void {
+  public startMenuMusic(_inShop: boolean, _equippedMusic?: MusicTrackId): void {
     if (this.previewingTrack) return;
-    this.autoRotateMatch = false;
-    this.preferSurvivalSuspense = false;
-    const customEquipped = equippedMusic && equippedMusic !== 'christmas_menu' ? equippedMusic : null;
-    const target: MusicTrackId = customEquipped
-      ? customEquipped
-      : inShop
-        ? 'christmas_shop'
-        : 'christmas_menu';
-    if (this.currentTrack === target && this.musicTimer !== null) return;
-    this.currentTrack = target;
-    if (!this.muted && !this.musicMuted) {
-      this.ensureCtx();
-      this.runMusicLoop(target);
-    }
+    this.startBackgroundMusic();
   }
 
   private customMatchTrack: MusicTrackId | null = null;
 
-  public startMatchMusic(equippedMusic?: MusicTrackId, preferAction = false): AnyTrackId {
+  public startMatchMusic(_equippedMusic?: MusicTrackId, _preferAction = false): AnyTrackId {
     this.stopPreview(false);
-    this.preferSurvivalSuspense = preferAction;
-    this.customMatchTrack =
-      equippedMusic &&
-      equippedMusic !== 'christmas_menu' &&
-      equippedMusic !== 'christmas_shop' &&
-      MUSIC_TRACKS[equippedMusic]
-        ? equippedMusic
-        : null;
-    this.autoRotateMatch = true;
-    return this.startRandomMusic(preferAction);
+    this.startBackgroundMusic();
+    return 'christmas_menu';
   }
 
-  public startRandomMusic(preferAction = false): AnyTrackId {
-    const baseList: AnyTrackId[] = preferAction
-      ? SURVIVAL_SUSPENSE_POOL
-      : MATCH_SUSPENSE_POOL;
-    const basePool: AnyTrackId[] =
-      this.customMatchTrack && !baseList.includes(this.customMatchTrack)
-        ? [...baseList, this.customMatchTrack]
-        : baseList;
-    const filtered = basePool.filter((id) => id !== this.currentTrack);
-    const pool = filtered.length > 0 ? filtered : basePool;
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
-    this.currentTrack = chosen;
-    if (!this.muted && !this.musicMuted) {
-      this.ensureCtx();
-      this.runMusicLoop(chosen);
-    }
-    return chosen;
+  public startRandomMusic(_preferAction = false): AnyTrackId {
+    this.skipBackgroundTrack();
+    return 'christmas_menu';
   }
 
   public previewTrack(trackId: MusicTrackId, onDone?: () => void): void {
     this.stopPreview(false);
     this.previewingTrack = trackId;
+    if (this.bgmAudio && !this.bgmAudio.paused) {
+      this.bgmAudio.pause();
+    }
     const ctx = this.ensureCtx(true);
     if (ctx && !this.muted && !this.musicMuted) {
       this.runMusicLoop(trackId);
@@ -655,20 +849,22 @@ class SoundEngine {
     }
     if (!this.previewingTrack) return;
     this.previewingTrack = null;
-    if (resumeMenu && this.currentTrack && !this.muted && !this.musicMuted) {
-      this.ensureCtx();
-      this.runMusicLoop(this.currentTrack);
-    } else if (!resumeMenu) {
-      this.pauseMusicLoop();
+    this.pauseMusicLoop();
+    if (resumeMenu && this.bgmWanted && !this.muted && !this.musicMuted && this.musicVolume > 0 && !this.pageSuspended) {
+      this.tryPlayBgm();
     }
   }
 
   public stopMusic(): void {
     this.autoRotateMatch = false;
     this.preferSurvivalSuspense = false;
+    this.bgmWanted = false;
     this.stopPreview(false);
     this.currentTrack = null;
     this.pauseMusicLoop();
+    if (this.bgmAudio && !this.bgmAudio.paused) {
+      this.bgmAudio.pause();
+    }
   }
 
   public playDiceRoll(): void {
@@ -1082,6 +1278,211 @@ class SoundEngine {
     gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.055);
+  }
+
+  public playMineSafe(step: number): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const base = 460 + Math.min(step, 20) * 38;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.09);
+    gain.gain.setValueAtTime(0.26, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.15);
+
+    const sparkle = ctx.createOscillator();
+    const sGain = ctx.createGain();
+    sparkle.type = 'sine';
+    sparkle.frequency.setValueAtTime(base * 1.5, now + 0.035);
+    sGain.gain.setValueAtTime(0.16, now + 0.035);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    sparkle.connect(sGain);
+    sGain.connect(out);
+    sparkle.start(now + 0.035);
+    sparkle.stop(now + 0.17);
+  }
+
+  public playMineExplosion(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    this.playNoiseBurst(ctx, out, now, 0.38, 420, 0.45, 'lowpass');
+    const boom = ctx.createOscillator();
+    const bGain = ctx.createGain();
+    boom.type = 'sawtooth';
+    boom.frequency.setValueAtTime(160, now);
+    boom.frequency.exponentialRampToValueAtTime(42, now + 0.36);
+    bGain.gain.setValueAtTime(0.42, now);
+    bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    boom.connect(bGain);
+    bGain.connect(out);
+    boom.start(now);
+    boom.stop(now + 0.4);
+  }
+
+  public playMineCashout(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + idx * 0.055);
+      gain.gain.setValueAtTime(0.28, now + idx * 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.25);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + idx * 0.055);
+      osc.stop(now + idx * 0.055 + 0.26);
+    });
+  }
+
+  public playRouletteTick(pitchOffset = 0): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    const f = 680 + Math.max(-180, Math.min(260, pitchOffset));
+    osc.frequency.setValueAtTime(f, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.028);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.036);
+  }
+
+  public playRocketLaunch(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    this.playNoiseBurst(ctx, out, now, 0.28, 520, 0.24, 'bandpass');
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.26);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  public playRocketCrash(): void {
+    this.playMineExplosion();
+  }
+
+  public playClawDrop(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(380, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.24);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  public playClawSlip(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const notes = [440, 330, 220];
+    notes.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now + idx * 0.08);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + idx * 0.08 + 0.09);
+      gain.gain.setValueAtTime(0.22, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.11);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 0.12);
+    });
+  }
+
+  public playPinballLaunch(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  public playPinballPeg(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const f = 780 + Math.random() * 240;
+    osc.frequency.setValueAtTime(f, now);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.035);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.045);
+  }
+
+  public playPinballHole(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const out = this.getOut(ctx);
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+    gain.gain.setValueAtTime(0.26, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.16);
   }
 }
 

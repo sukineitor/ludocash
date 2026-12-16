@@ -23,7 +23,7 @@ interface Particle {
 
 const FESTIVE_COLORS = ['#ffd166', '#e12d39', '#22a958', '#1d74f2', '#ffffff', '#ff7b89'];
 
-export const ConfettiCanvas: React.FC<ConfettiCanvasProps> = ({
+export const ConfettiCanvas: React.FC<ConfettiCanvasProps> = React.memo(({
   triggerKey,
   mode,
   originX = 0.5,
@@ -42,28 +42,30 @@ export const ConfettiCanvas: React.FC<ConfettiCanvasProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width || 600;
-    canvas.height = rect.height || 600;
+    const targetW = Math.max(300, Math.round(rect.width || 600));
+    const targetH = Math.max(300, Math.round(rect.height || 600));
+    if (canvas.width !== targetW) canvas.width = targetW;
+    if (canvas.height !== targetH) canvas.height = targetH;
 
-    const count = mode === 'victory' ? 140 : 58;
+    const count = mode === 'victory' ? 120 : 54;
     for (let i = 0; i < count; i++) {
       const angle = mode === 'victory'
         ? Math.PI * 0.5 + (Math.random() - 0.5) * 2.2
         : Math.random() * Math.PI * 2;
       const speed = mode === 'victory'
-        ? 4 + Math.random() * 11
-        : 3.5 + Math.random() * 7.5;
+        ? 4 + Math.random() * 10
+        : 3.8 + Math.random() * 7.5;
       particlesRef.current.push({
-        x: canvas.width * (mode === 'victory' ? Math.random() : originX),
-        y: canvas.height * (mode === 'victory' ? -0.05 : originY),
+        x: targetW * (mode === 'victory' ? Math.random() : originX),
+        y: targetH * (mode === 'victory' ? -0.05 : originY),
         vx: mode === 'victory' ? (Math.random() - 0.5) * 6 : Math.cos(angle) * speed,
-        vy: mode === 'victory' ? 2 + Math.random() * 6 : Math.sin(angle) * speed - 2.5,
+        vy: mode === 'victory' ? 2 + Math.random() * 6 : Math.sin(angle) * speed - 2.6,
         size: 5 + Math.random() * 6,
         color: FESTIVE_COLORS[i % FESTIVE_COLORS.length],
         rotation: Math.random() * 360,
         vRot: (Math.random() - 0.5) * 14,
         life: 0,
-        maxLife: mode === 'victory' ? 150 + Math.random() * 70 : 68 + Math.random() * 28,
+        maxLife: mode === 'victory' ? 140 + Math.random() * 60 : 68 + Math.random() * 26,
         shape: i % 3 === 0 ? 'circle' : 'rect',
       });
     }
@@ -75,33 +77,38 @@ export const ConfettiCanvas: React.FC<ConfettiCanvasProps> = ({
       if (!ctx) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      particlesRef.current = particlesRef.current.filter((p) => {
+      const list = particlesRef.current;
+      const alive: Particle[] = [];
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
         p.life++;
+        if (p.life >= p.maxLife) continue;
         p.x += p.vx;
         p.y += p.vy;
-        p.vy += 0.22; // gravity
+        p.vy += 0.22;
         p.vx *= 0.985;
         p.rotation += p.vRot;
 
-        const alpha = Math.max(0, 1 - p.life / p.maxLife);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rotation * Math.PI) / 180);
+        ctx.globalAlpha = Math.max(0, 1 - p.life / p.maxLife);
         ctx.fillStyle = p.color;
         if (p.shape === 'circle') {
           ctx.beginPath();
-          ctx.arc(0, 0, p.size * 0.48, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, p.size * 0.48, 0, Math.PI * 2);
           ctx.fill();
         } else {
+          const rad = (p.rotation * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          ctx.setTransform(cos, sin, -sin, cos, p.x, p.y);
           ctx.fillRect(-p.size * 0.5, -p.size * 0.3, p.size, p.size * 0.6);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
-        ctx.restore();
+        alive.push(p);
+      }
+      ctx.globalAlpha = 1;
+      particlesRef.current = alive;
 
-        return p.life < p.maxLife;
-      });
-
-      if (particlesRef.current.length > 0) {
+      if (alive.length > 0) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -121,7 +128,7 @@ export const ConfettiCanvas: React.FC<ConfettiCanvasProps> = ({
   return (
     <canvas
       ref={canvasRef}
-      className="pointer-events-none absolute inset-0 h-full w-full z-20"
+      className="pointer-events-none absolute inset-0 h-full w-full z-40"
     />
   );
-};
+});

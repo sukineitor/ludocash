@@ -923,7 +923,7 @@ function renderIllustratedFace(num: number, style: DiceStyleId) {
   );
 }
 
-export const Dice3D: React.FC<Dice3DProps> = ({
+export const Dice3D: React.FC<Dice3DProps> = React.memo(({
   value,
   rollCount,
   rolling,
@@ -963,7 +963,7 @@ export const Dice3D: React.FC<Dice3DProps> = ({
       onClick={() => (canRoll || previewOnly) && onRoll()}
       disabled={!canRoll && !previewOnly}
       aria-label={canRoll ? 'Tirar el dado 3D' : `Dado mostrando ${value ?? 'listo'}`}
-      className={`group relative flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-[#ffd166] dice-style-${diceStyle} ${
+      className={`group relative flex items-center justify-center transition-transform focus-visible:outline-2 focus-visible:outline-[#ffd166] dice-style-${diceStyle} ${
         compact ? 'rounded-xl p-0.5' : 'rounded-2xl p-1.5'
       } ${
         canRoll
@@ -1008,4 +1008,4 @@ export const Dice3D: React.FC<Dice3DProps> = ({
       )}
     </button>
   );
-};
+});

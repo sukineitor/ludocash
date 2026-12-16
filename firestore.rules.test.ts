@@ -19,4 +19,6 @@ export const DIRTY_DOZEN_CASES = [
   { name: '15_self_verify_kyc_bypass', path: '/users/user1', op: 'update', authUid: 'user1', payload: { kyc: 'verified' }, expect: 'DENY' },
   { name: '16_double_or_nonwinner_room_claim', path: '/matchRooms/ABC123/claims/user1', op: 'create', authUid: 'user1', payload: { kind: 'win', amount: 2000 }, expect: 'DENY' },
   { name: '17_unescrowed_cash_room_create', path: '/matchRooms/ABC123', op: 'create', authUid: 'user1', payload: { betKind: 'cash', stakeAmount: 500 }, expect: 'DENY' },
+  { name: '18_unescrowed_mines_create', path: '/minesGames/MN123456', op: 'create', authUid: 'user1', payload: { betKind: 'cash', stakeAmount: 500 }, expect: 'DENY' },
+  { name: '19_direct_mines_payout_tamper', path: '/minesGames/MN123456', op: 'update', authUid: 'user1', payload: { status: 'cashed_out', payoutAmount: 999999 }, expect: 'DENY' },
 ];

@@ -44,14 +44,15 @@ export const PieceGraphic: React.FC<{
   colorIndex: number;
   pieceStyle: PieceStyleId;
   scale?: number;
-}> = ({ colorIndex, pieceStyle, scale = 1 }) => {
+}> = React.memo(({ colorIndex, pieceStyle, scale = 1 }) => {
   const hex = COL_HEX[colorIndex];
   const dark = COL_DARK[colorIndex];
   const light = COL_LIGHT[colorIndex];
   const gradId = `pieceGrad-${colorIndex}`;
 
   const renderThemedPiece = (innerArtwork: React.ReactNode) => (
-    <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
+    <g transform={`scale(${scale})`}>
+      <ellipse cx="0" cy="3.2" rx="15.2" ry="14.2" fill="#000000" fillOpacity={0.28} />
       <circle r={16.2} fill="#050811" />
       <circle r={15.3} fill={hex} />
       <circle r={14.5} fill={`url(#${gradId})`} stroke={light} strokeWidth={1.7} />
@@ -206,7 +207,8 @@ export const PieceGraphic: React.FC<{
 
   if (pieceStyle === 'peon') {
     return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
+      <g transform={`scale(${scale})`}>
+        <ellipse cx="0" cy="9.6" rx="13.8" ry="6.4" fill="#000000" fillOpacity={0.3} />
         <ellipse cx="0" cy="7.5" rx="13.6" ry="7" fill="#050811" />
         <ellipse cx="0" cy="7.5" rx="12.8" ry="6.2" fill={dark} stroke="#ffffff" strokeWidth="2.2" />
         <path
@@ -254,7 +256,8 @@ export const PieceGraphic: React.FC<{
 
   if (pieceStyle === 'navidena') {
     return (
-      <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
+      <g transform={`scale(${scale})`}>
+        <ellipse cx="0" cy="3.2" rx="15" ry="14" fill="#000000" fillOpacity={0.28} />
         <circle r={15.8} fill="#050811" />
         <circle r={14.8} fill={`url(#${gradId})`} stroke="#ffffff" strokeWidth={2.4} />
         <rect
@@ -488,7 +491,8 @@ export const PieceGraphic: React.FC<{
 
   // Default: clasica (rich saturated enamel + dark rim + bright ring + crisp core)
   return (
-    <g filter="url(#pieceShadow)" transform={`scale(${scale})`}>
+    <g transform={`scale(${scale})`}>
+      <ellipse cx="0" cy="3.2" rx="15" ry="14" fill="#000000" fillOpacity={0.28} />
       <circle r={15.8} fill="#050811" />
       <circle r={14.9} fill={`url(#${gradId})`} stroke="#ffffff" strokeWidth={2.3} />
       <circle r={9.6} fill="none" stroke="#ffffff" strokeOpacity={0.62} strokeWidth={1.4} />
@@ -496,7 +500,7 @@ export const PieceGraphic: React.FC<{
       <circle cx="-4.6" cy="-5.2" r="2.3" fill="#ffffff" fillOpacity={0.75} />
     </g>
   );
-};
+});
 
 interface ThemePalette {
   outerWrap: string;
@@ -1357,7 +1361,7 @@ const BOARD_THEMES: Record<BoardThemeId, ThemePalette> = {
   },
 };
 
-export const LudoBoard: React.FC<LudoBoardProps> = ({
+export const LudoBoard: React.FC<LudoBoardProps> = React.memo(({
   state,
   canInteract,
   hoppingPieceKey,
@@ -1581,9 +1585,6 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
               <line x1="0" y1="6" x2="28" y2="6" stroke="#facc15" strokeOpacity="0.18" strokeWidth="1.5" />
               <line x1="0" y1="20" x2="28" y2="20" stroke="#fb923c" strokeOpacity="0.16" strokeWidth="1" />
             </pattern>
-            <filter id="pieceShadow" x="-40%" y="-40%" width="180%" height="180%">
-              <feDropShadow dx="0" dy="2.8" stdDeviation="2.2" floodColor="#000" floodOpacity="0.62" />
-            </filter>
           </defs>
 
           {/* Base Board */}
@@ -2958,7 +2959,7 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
         {/* Center Goal Celebration Badges (Classic Only) */}
         {!isKillArena &&
           goalEvents.map((ev) => (
-            <div key={ev.id} className="pointer-events-none absolute left-1/2 top-1/2 z-30">
+            <div key={ev.id} className="pointer-events-none absolute left-1/2 top-1/2 z-40">
               <div className="goal-badge-fx flex flex-col items-center whitespace-nowrap">
                 <div className="rounded-xl bg-[#06301f]/95 px-3 py-1.5 text-center shadow-2xl ring-2 ring-[#ffd166]">
                   <div className="text-sm font-extrabold text-[#ffd166]">
@@ -2972,4 +2973,4 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
       </div>
     </div>
   );
-};
+});

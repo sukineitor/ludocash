@@ -12,7 +12,7 @@ export const BASE = -1;
 export const START = [0, 13, 26, 39] as const;
 export const TRACK = 52;
 export const LOOP_MAX = 50;
-export const FINISH = 57;
+export const FINISH = 55;
 
 // Compact Kill-Mode 9x9 constants (3-cell arms / 3 renglones, 28-cell endless kill ring, zero goal entry)
 export const KILL_START = [0, 7, 14, 21] as const;
@@ -58,10 +58,10 @@ export const KILL_TRACK_XY: [number, number][] = [
 ];
 
 export const COL_XY: [number, number][][] = [
-  [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9], [7, 8]],
-  [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7], [6, 7]],
-  [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5], [7, 6]],
-  [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7], [8, 7]],
+  [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
+  [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
+  [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
+  [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
 ];
 
 // Visual center divider tiles inside 9x9 Kill Mode arms (non-walkable)
@@ -283,8 +283,8 @@ export function cellForPiece(
     return cfg.trackXY[(cfg.start[color] + pos) % cfg.trackLen];
   }
   if (pos <= cfg.loopMax) return cfg.trackXY[(cfg.start[color] + pos) % cfg.trackLen];
-  if (pos < cfg.finishPos) return cfg.colXY[color][pos - (cfg.loopMax + 1)];
-  return cfg.goalCellPos[color];
+  if (pos <= cfg.finishPos) return cfg.colXY[color][pos - (cfg.loopMax + 1)];
+  return cfg.colXY[color][cfg.colXY[color].length - 1];
 }
 
 export function nextSeatTurn(s: LudoState): number {

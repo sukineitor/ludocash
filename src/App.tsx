@@ -7,18 +7,20 @@ import {
   Copy,
   Crown,
   Dices,
+  Disc3,
   Edit3,
   ExternalLink,
   Globe,
+  Hand,
   Home,
   Loader2,
   MessageCircle,
-  MoreHorizontal,
   Music,
   PauseCircle,
   ShieldCheck,
-  Skull,
-  Store,
+  SkipForward,
+  Sparkles,
+  Target,
   Trophy,
   User,
   Users,
@@ -27,15 +29,19 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User as FirebaseUser } from 'firebase/auth';
-import classicEmblemImg from './assets/images/classic_mode_emblem_1797248841653.jpg';
-import friendsBtnImg from './assets/images/friends_button_icon_1797248843600.jpg';
-import rankingBtnImg from './assets/images/ranking_button_icon_1797248843859.jpg';
-import shopBtnImg from './assets/images/shop_button_icon_1797248841807.jpg';
-import survivalEmblemImg from './assets/images/survival_mode_emblem_1797247874485.jpg';
-import walletBtnImg from './assets/images/wallet_button_icon_1797248843352.jpg';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User as FirebaseUser,
+} from 'firebase/auth';
+import ludoCoverImg from './assets/images/ludo_gold_cover_1797350140789.jpg';
 import { AdminConsole } from './components/AdminConsole';
+import { ClawMachineView } from './components/ClawMachineView';
 import { CreditIcon } from './components/CreditIcon';
+import { DiceBetGameView } from './components/DiceBetGameView';
 import { FriendsScreen } from './components/FriendsScreen';
 import { GameView } from './components/GameView';
 import { LoadingSplash } from './components/LoadingSplash';
@@ -43,11 +49,14 @@ import { PlayLobby } from './components/PlayLobby';
 import { PromoterChatBubble } from './components/PromoterChatBubble';
 import { ShopScreen } from './components/ShopScreen';
 import { Snowfall } from './components/Snowfall';
+import { TaiwanBingoView } from './components/TaiwanBingoView';
+import { WheelBetView } from './components/WheelBetView';
 import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
 import {
   addCloudMovement,
   cancelWaitingMatchRoom,
   claimCancelledRoomRefund,
+  claimCloudMissionReward,
   createMatchRoom,
   DEFAULT_PROMOTER_CONFIG,
   ensureFirebaseUserAccount,
@@ -57,14 +66,19 @@ import {
   finishCloudMatchAndClaim,
   joinMatchRoomTransaction,
   peekMatchRoom,
+  publishCloudLiveBet,
   recordCloudHouseCommission,
+  settleCloudArcadeRound,
+  startCloudArcadeRound,
   subscribeMatchRoom,
   subscribeUserAccount,
   subscribeUserMovements,
+  updateCloudLiveBet,
   updateCloudUserFields,
 } from './services/firestoreService';
 import {
   AppScreen,
+  ArcadeGameType,
   BetKind,
   BoardThemeId,
   DiceStyleId,
@@ -94,6 +108,7 @@ import { sound } from './utils/sound';
 import {
   APP_CFG,
   addMovement,
+  formatCoins,
   formatCredits,
   formatCreditsLabel,
   formatDateShort,
@@ -102,6 +117,7 @@ import {
   loadLocalHouseFeePct,
   loadSession,
   recordLocalHouseCommission,
+  roundCurrency,
   saveDB,
   saveSession,
 } from './utils/storage';
@@ -163,9 +179,50 @@ export default function App() {
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [showNotebook, setShowNotebook] = useState(false);
-  const [showHomeMore, setShowHomeMore] = useState(false);
   const [walletTab, setWalletTab] = useState<'deposit' | 'withdraw'>('deposit');
   const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [loadingGame, setLoadingGame] = useState<'ludo' | ArcadeGameType | null>(null);
+
+  const handleOpenLudo = (mode: GameMode) => {
+    setLoadingGame('ludo');
+    window.setTimeout(() => {
+      setLoadingGame(null);
+      setSelectedPlayMode(mode);
+      setScreen('play');
+    }, 550);
+  };
+
+  const handleOpenClaw = () => {
+    setLoadingGame('claw');
+    window.setTimeout(() => {
+      setLoadingGame(null);
+      setScreen('garra');
+    }, 550);
+  };
+
+  const handleOpenTaiwanBingo = () => {
+    setLoadingGame('taiwan_bingo');
+    window.setTimeout(() => {
+      setLoadingGame(null);
+      setScreen('bingo');
+    }, 550);
+  };
+
+  const handleOpenDice = () => {
+    setLoadingGame('dice');
+    window.setTimeout(() => {
+      setLoadingGame(null);
+      setScreen('dados');
+    }, 550);
+  };
+
+  const handleOpenWheel = () => {
+    setLoadingGame('wheel');
+    window.setTimeout(() => {
+      setLoadingGame(null);
+      setScreen('rueda');
+    }, 550);
+  };
 
   // Active Match, Waiting Room & Profile Tabs
   const [selectedPlayMode, setSelectedPlayMode] = useState<GameMode>('classic');
@@ -175,13 +232,23 @@ export default function App() {
   const [preselectedInvites, setPreselectedInvites] = useState<FriendInviteTarget[]>([]);
   const [sfxMuted, setSfxMuted] = useState(() => sound.isMuted());
   const [menuMusicMuted, setMenuMusicMuted] = useState(() => sound.isMusicMuted());
+  const [musicVolume, setMusicVolume] = useState(() => sound.getMusicVolume());
+  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
   const [accountTab, setAccountTab] = useState<'perfil' | 'logros'>('perfil');
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [nameSaving, setNameSaving] = useState(false);
 
-  // Subscribe to Firebase Auth readiness
+  // Subscribe to Firebase Auth readiness & standalone redirect fallback result
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthErr(`El dominio "${host}" aún no está autorizado en Firebase Authentication.`);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFbUser(user);
       if (user) {
@@ -294,37 +361,37 @@ export default function App() {
     }
   }, [isCloudMode, sessionUser, db.users]);
 
-  // Global first-gesture Web Audio unlock
+  // Global first-gesture audio unlock & start randomized MP3 soundtrack immediately from splash
   useEffect(() => {
+    sound.startBackgroundMusic();
     const unlock = () => sound.unlockAudio();
     window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('touchstart', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
       window.removeEventListener('keydown', unlock);
     };
   }, []);
 
-  // Re-sync mute toggles after returning from a match
+  // Re-sync mute/volume toggles after returning from a match
   useEffect(() => {
     if (!activeMatch) {
       setSfxMuted(sound.isMuted());
       setMenuMusicMuted(sound.isMusicMuted());
+      setMusicVolume(sound.getMusicVolume());
     }
   }, [activeMatch]);
 
-  // Play festive Christmas or equipped music in Menu / Lobby and switch track in Shop
+  // Keep randomized MP3 soundtrack active across screens (pauses automatically on tab hide / screen off)
   useEffect(() => {
-    if (activeMatch) return;
-    if (currentUser && !showAdminConsole && !showSplash) {
-      if (screen !== 'shop') {
-        sound.stopPreview(false);
-      }
-      sound.startMenuMusic(screen === 'shop', currentUser.equippedMusic);
-    } else {
+    if (showAdminConsole) {
       sound.stopMusic();
+    } else {
+      sound.startBackgroundMusic();
     }
-  }, [currentUser, activeMatch, showAdminConsole, showSplash, screen]);
+  }, [showAdminConsole]);
 
   const toggleAppSfxMute = () => {
     const next = !sfxMuted;
@@ -337,20 +404,91 @@ export default function App() {
     const next = !menuMusicMuted;
     sound.setMusicMuted(next);
     setMenuMusicMuted(next);
-    if (!next) sound.unlockAudio();
+    if (!next) {
+      if (musicVolume <= 0) {
+        sound.setMusicVolume(0.28);
+        setMusicVolume(0.28);
+      }
+      sound.unlockAudio();
+    }
   };
 
-  // Auth actions (Google Sign-In primary + Demo fallback)
+  const handleMusicVolumeChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    sound.setMusicVolume(clamped);
+    setMusicVolume(clamped);
+    if (clamped > 0 && menuMusicMuted) {
+      sound.setMusicMuted(false);
+      setMenuMusicMuted(false);
+    }
+    if (clamped > 0 && sfxMuted) {
+      sound.setMuted(false);
+      setSfxMuted(false);
+    }
+    sound.unlockAudio();
+  };
+
+  const handleNextMusicTrack = () => {
+    if (menuMusicMuted) {
+      sound.setMusicMuted(false);
+      setMenuMusicMuted(false);
+    }
+    if (musicVolume <= 0) {
+      sound.setMusicVolume(0.28);
+      setMusicVolume(0.28);
+    }
+    sound.unlockAudio();
+    const title = sound.skipBackgroundTrack();
+    showToast(`🎵 ${title}`);
+  };
+
+  // Auth actions (Google Sign-In primary + standalone mobile redirect fallback)
   const handleGoogleSignIn = async () => {
     setAuthErr('');
     setAuthBusy(true);
     try {
       await signInWithPopup(auth, googleProvider);
       setScreen('home');
-      showToast('👑 ¡Bienvenido a LUDO CASH!');
+      showToast('👑 ¡Bienvenido a LUCK CASH!');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo iniciar con Google.';
-      if (!msg.includes('popup-closed-by-user')) {
+      const code = (err as { code?: string })?.code || '';
+      const msg = err instanceof Error ? err.message : '';
+
+      if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
+        return;
+      }
+
+      const isStandaloneWindow = typeof window !== 'undefined' && window.self === window.top;
+      if (
+        isStandaloneWindow &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment' ||
+          msg.includes('popup-blocked'))
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirErr) {
+          const rCode = (redirErr as { code?: string })?.code || '';
+          if (rCode === 'auth/unauthorized-domain') {
+            setAuthErr(
+              `El dominio "${window.location.hostname}" no está autorizado en Firebase Auth.`
+            );
+            return;
+          }
+        }
+      }
+
+      if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'este dominio';
+        setAuthErr(
+          `El dominio "${host}" no está autorizado en Firebase Auth (agrégalo en Authorized domains).`
+        );
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        setAuthErr('Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes e intenta de nuevo.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthErr('Sin conexión con Google. Revisa tu internet e intenta de nuevo.');
+      } else {
         setAuthErr('No se pudo conectar con Google. Intenta de nuevo.');
       }
     } finally {
@@ -1273,15 +1411,313 @@ export default function App() {
     }
   };
 
-  const navItems: { id: AppScreen; label: string; shortLabel: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: 'Inicio', shortLabel: 'Inicio', icon: <Home className="h-5 w-5" /> },
-    { id: 'play', label: 'Jugar', shortLabel: 'Jugar', icon: <Dices className="h-5 w-5" /> },
-    { id: 'shop', label: 'Tienda', shortLabel: 'Tienda', icon: <Store className="h-5 w-5" /> },
-    { id: 'friends', label: 'Amigos', shortLabel: 'Amigos', icon: <Users className="h-5 w-5" /> },
-    { id: 'wallet', label: 'Billetera', shortLabel: 'Caja', icon: <Wallet className="h-5 w-5" /> },
-    { id: 'movements', label: 'Movimientos', shortLabel: 'Movs.', icon: <ClipboardList className="h-5 w-5" /> },
-    { id: 'rank', label: 'Ranking', shortLabel: 'Top', icon: <Trophy className="h-5 w-5" /> },
-    { id: 'account', label: 'Cuenta', shortLabel: 'Cuenta', icon: <User className="h-5 w-5" /> },
+  const handleStartArcadeRound = useCallback(
+    async (
+      gameType: ArcadeGameType,
+      params: { betKind: 'coins' | 'cash'; stakeAmount: number; summary: string }
+    ): Promise<string | null> => {
+      if (!currentUser) return null;
+      const stake = Math.round(params.stakeAmount);
+      if (isCloudMode && fbUser) {
+        const gameId = await startCloudArcadeRound({
+          uid: fbUser.uid,
+          gameType,
+          betKind: params.betKind,
+          stakeAmount: stake,
+          summary: params.summary,
+        });
+        void publishCloudLiveBet({
+          betId: gameId,
+          uid: fbUser.uid,
+          username: effectiveUsername,
+          gameType,
+          betKind: params.betKind,
+          stakeAmount: stake,
+          detail: params.summary,
+        });
+        return gameId;
+      }
+      if (!sessionUser) return null;
+      if (params.betKind === 'cash') {
+        if (currentUser.excludedUntil > Date.now()) {
+          throw new Error('Tus apuestas en Créditos están pausadas.');
+        }
+        if (Math.floor(currentUser.balance) < stake) {
+          throw new Error('Créditos insuficientes.');
+        }
+      } else if (Math.floor(currentUser.coins) < stake) {
+        throw new Error('Monedas insuficientes.');
+      }
+      updateDB((draft) => {
+        const u = draft.users[sessionUser];
+        if (!u) return;
+        if (params.betKind === 'cash') {
+          u.balance = Math.max(0, Math.floor(u.balance) - stake);
+        } else {
+          u.coins = Math.max(0, Math.floor(u.coins) - stake);
+        }
+      });
+      return `LARC-${Date.now()}`;
+    },
+    [currentUser, isCloudMode, fbUser, effectiveUsername, sessionUser, updateDB]
+  );
+
+  const handleSettleArcadeRound = useCallback(
+    async (
+      gameType: ArcadeGameType,
+      params: {
+        roundId: string;
+        betKind: 'coins' | 'cash';
+        stakeAmount: number;
+        outcome: 'won' | 'lost';
+        multiplierBps: number;
+        payoutAmount: number;
+        coinReward?: number;
+        summary: string;
+      }
+    ): Promise<void> => {
+      if (!currentUser) return;
+      const stake = Math.round(params.stakeAmount);
+      const label =
+        gameType === 'claw'
+          ? 'Garra Gold'
+          : gameType === 'taiwan_bingo'
+            ? 'Bingo Taiwanés'
+            : gameType === 'dice'
+              ? 'Dados de Oro'
+              : 'Rueda Imperial';
+
+      if (isCloudMode && fbUser) {
+        const res = await settleCloudArcadeRound({
+          gameId: params.roundId,
+          uid: fbUser.uid,
+          playerId: currentUser.playerId,
+          outcome: params.outcome,
+          multiplierBps: params.multiplierBps,
+          payoutAmount: params.payoutAmount,
+          coinReward: params.coinReward,
+          summary: params.summary,
+        });
+        const actualPayout = Math.round(res.payoutAmount);
+        const actualCoinReward = Math.round(res.coinReward || 0);
+        const wonAny = actualPayout > 0 || actualCoinReward > 0;
+        const multInt = Math.max(1, Math.round(res.multiplierBps / 100));
+        const multTxt = `${multInt}×`;
+
+        void updateCloudLiveBet({
+          betId: params.roundId,
+          status: wonAny ? 'won' : 'lost',
+          multiplierBps: wonAny ? res.multiplierBps : 0,
+          payoutAmount: actualPayout > 0 ? actualPayout : actualCoinReward,
+          detail: params.summary,
+        });
+
+        if (params.betKind === 'cash') {
+          if (actualCoinReward > 0) {
+            void addCloudMovement(fbUser.uid, {
+              kind: 'partida',
+              title: `${label} (+${formatCoins(actualCoinReward)} 🪙)`,
+              detail: `${params.summary} · jugada ${formatCreditsLabel(stake)}`,
+              amount: -stake,
+              amount0: 0,
+              result: 'ganada',
+              status: 'paid',
+              coinsEarned: actualCoinReward,
+              coinDelta: actualCoinReward,
+            });
+          } else {
+            void addCloudMovement(fbUser.uid, {
+              kind: 'partida',
+              title: wonAny ? `${label} (${multTxt})` : label,
+              detail: params.summary,
+              amount: wonAny ? actualPayout - stake : -stake,
+              amount0: 0,
+              result: wonAny ? 'ganada' : 'perdida',
+              status: 'paid',
+            });
+          }
+          void recordCloudHouseCommission({
+            uid: fbUser.uid,
+            playerId: currentUser.playerId,
+            username: effectiveUsername,
+            entryType: gameType,
+            mode: gameType,
+            playerCount: 1,
+            stakeCents: stake,
+            potCents: stake,
+            prizeCents: actualPayout,
+            feeCents: Math.round((stake * 3) / 100),
+            feePct: 3,
+            won: wonAny,
+          });
+        } else {
+          const deltaCoins = (wonAny ? actualPayout : 0) - stake;
+          void addCloudMovement(fbUser.uid, {
+            kind: 'partida',
+            title: wonAny ? `${label} (${multTxt})` : label,
+            detail: `${params.summary} · apuesta 🪙 ${formatCoins(stake)}`,
+            amount: 0,
+            amount0: 0,
+            result: wonAny ? 'ganada' : 'perdida',
+            status: 'paid',
+            coinsEarned: wonAny ? actualPayout : 0,
+            coinDelta: deltaCoins,
+          });
+        }
+        return;
+      }
+
+      if (!sessionUser) return;
+      const cleanPayout = params.outcome === 'won' ? Math.round(params.payoutAmount) : 0;
+      const cleanCoinReward =
+        gameType === 'claw' && params.outcome === 'won'
+          ? Math.round(params.coinReward || 0)
+          : 0;
+      const wonAny = cleanPayout > 0 || cleanCoinReward > 0;
+      const multInt = Math.max(1, Math.round(params.multiplierBps / 100));
+      const multTxt = `${multInt}×`;
+
+      updateDB((draft) => {
+        const u = draft.users[sessionUser];
+        if (!u) return;
+        u.played += 1;
+        if (wonAny) u.wins += 1;
+        if (gameType === 'claw') u.clawPlayed = (u.clawPlayed || 0) + 1;
+        else if (gameType === 'taiwan_bingo') u.bingoPlayed = (u.bingoPlayed || 0) + 1;
+        else u.arcadePlayed = (u.arcadePlayed || 0) + 1;
+
+        if (params.betKind === 'cash') {
+          if (cleanPayout > 0) u.balance = Math.floor(u.balance) + cleanPayout;
+          if (cleanCoinReward > 0) u.coins = Math.floor(u.coins || 0) + cleanCoinReward;
+
+          addMovement(u, {
+            kind: 'partida',
+            title:
+              cleanCoinReward > 0
+                ? `${label} (+${formatCoins(cleanCoinReward)} 🪙)`
+                : wonAny
+                  ? `${label} (${multTxt})`
+                  : label,
+            detail: params.summary,
+            amount: cleanPayout > 0 ? cleanPayout - stake : -stake,
+            amount0: 0,
+            result: wonAny ? 'ganada' : 'perdida',
+            status: 'paid',
+            ...(cleanCoinReward > 0
+              ? { coinsEarned: cleanCoinReward, coinDelta: cleanCoinReward }
+              : {}),
+          });
+          recordLocalHouseCommission({
+            uid: sessionUser,
+            playerId: u.playerId,
+            username: effectiveUsername,
+            entryType: gameType,
+            mode: gameType,
+            playerCount: 1,
+            stakeCents: stake,
+            potCents: stake,
+            prizeCents: cleanPayout,
+            feeCents: Math.round((stake * 3) / 100),
+            feePct: 3,
+            won: wonAny,
+          });
+        } else {
+          if (cleanPayout > 0) u.coins = Math.floor(u.coins || 0) + cleanPayout;
+          const deltaCoins = cleanPayout - stake;
+          addMovement(u, {
+            kind: 'partida',
+            title: wonAny ? `${label} (${multTxt})` : label,
+            detail: `${params.summary} · apuesta 🪙 ${formatCoins(stake)}`,
+            amount: 0,
+            amount0: 0,
+            result: wonAny ? 'ganada' : 'perdida',
+            status: 'paid',
+            coinsEarned: cleanPayout,
+            coinDelta: deltaCoins,
+          });
+        }
+      });
+    },
+    [currentUser, isCloudMode, fbUser, effectiveUsername, sessionUser, updateDB]
+  );
+
+  const handleClaimMission = useCallback(
+    async (missionId: string, rewardCoins: number, title: string) => {
+      if (!currentUser) return;
+      const already = (currentUser.claimedMissions || []).includes(missionId);
+      if (already) return;
+      const reward = Math.max(1, Math.min(500, Math.round(rewardCoins)));
+
+      if (isCloudMode && fbUser) {
+        const applied = await claimCloudMissionReward({
+          uid: fbUser.uid,
+          missionId,
+          rewardCoins: reward,
+        });
+        if (applied) {
+          void addCloudMovement(fbUser.uid, {
+            kind: 'mision',
+            title: `Misión: ${title}`,
+            detail: 'Recompensa completada',
+            amount: 0,
+            amount0: 0,
+            status: 'paid',
+            coinsEarned: reward,
+            coinDelta: reward,
+          });
+          sound.playWin();
+          showToast(`🎁 ¡Reclamaste +${formatCoins(reward)} 🪙!`);
+        }
+        return;
+      }
+
+      if (!sessionUser) return;
+      updateDB((draft) => {
+        const u = draft.users[sessionUser];
+        if (!u) return;
+        const prev = u.claimedMissions || [];
+        if (prev.includes(missionId)) return;
+        u.claimedMissions = [...prev, missionId];
+        u.coins = Math.floor(u.coins || 0) + reward;
+        addMovement(u, {
+          kind: 'mision',
+          title: `Misión: ${title}`,
+          detail: 'Recompensa completada',
+          amount: 0,
+          amount0: 0,
+          status: 'paid',
+          coinsEarned: reward,
+          coinDelta: reward,
+        });
+      });
+      sound.playWin();
+      showToast(`🎁 ¡Reclamaste +${formatCoins(reward)} 🪙!`);
+    },
+    [currentUser, isCloudMode, fbUser, sessionUser, updateDB, showToast]
+  );
+
+  const sidebarGamesNav: { id: AppScreen; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Inicio', icon: <Home className="h-4.5 w-4.5" /> },
+    { id: 'garra', label: 'Garra Gold', icon: <Hand className="h-4.5 w-4.5" /> },
+    { id: 'bingo', label: 'Bingo Taiwanés', icon: <Target className="h-4.5 w-4.5" /> },
+    { id: 'dados', label: 'Dados de Oro', icon: <Dices className="h-4.5 w-4.5" /> },
+    { id: 'rueda', label: 'Rueda Imperial', icon: <Disc3 className="h-4.5 w-4.5" /> },
+    { id: 'play', label: 'Ludo Gold', icon: <Crown className="h-4.5 w-4.5" /> },
+  ];
+
+  const sidebarClubNav: { id: AppScreen; label: string; icon: React.ReactNode }[] = [
+    { id: 'wallet', label: 'Billetera', icon: <Wallet className="h-4.5 w-4.5" /> },
+    { id: 'friends', label: 'Amigos', icon: <Users className="h-4.5 w-4.5" /> },
+    { id: 'rank', label: 'Ranking', icon: <Trophy className="h-4.5 w-4.5" /> },
+    { id: 'movements', label: 'Movimientos', icon: <ClipboardList className="h-4.5 w-4.5" /> },
+    { id: 'account', label: 'Cuenta', icon: <User className="h-4.5 w-4.5" /> },
+  ];
+
+  const mobileBottomNav: { id: AppScreen; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Inicio', icon: <Home className="h-5 w-5" /> },
+    { id: 'wallet', label: 'Caja', icon: <Wallet className="h-5 w-5" /> },
+    { id: 'rank', label: 'Top', icon: <Trophy className="h-5 w-5" /> },
+    { id: 'account', label: 'Cuenta', icon: <User className="h-5 w-5" /> },
   ];
 
   const rankedUsers = useMemo(() => {
@@ -1290,9 +1726,68 @@ export default function App() {
     );
   }, [directoryUsers]);
 
+  const communityNames = useMemo(() => {
+    return Object.keys(directoryUsers);
+  }, [directoryUsers]);
+
+  const loadingGameMeta = useMemo(() => {
+    switch (loadingGame) {
+      case 'claw':
+        return { title: 'CARGANDO GARRA GOLD…', emoji: '🪝', img: null, alt: 'Garra Gold' };
+      case 'taiwan_bingo':
+        return {
+          title: 'CARGANDO BINGO TAIWANÉS…',
+          emoji: '🍒',
+          img: null,
+          alt: 'Bingo Taiwanés',
+        };
+      case 'dice':
+        return { title: 'CARGANDO DADOS DE ORO…', emoji: '🎲', img: null, alt: 'Dados de Oro' };
+      case 'wheel':
+        return {
+          title: 'CARGANDO RUEDA IMPERIAL…',
+          emoji: '🎡',
+          img: null,
+          alt: 'Rueda Imperial',
+        };
+      case 'ludo':
+      default:
+        return {
+          title: 'CARGANDO LUDO GOLD…',
+          emoji: '👑',
+          img: ludoCoverImg,
+          alt: 'Ludo Gold',
+        };
+    }
+  }, [loadingGame]);
+
   return (
     <div className="relative min-h-screen">
       {showSplash && <LoadingSplash onFinish={handleSplashFinish} />}
+      {loadingGame && (
+        <div className="fixed inset-0 z-[150] flex flex-col items-center justify-center bg-[#020b22]/95 px-4 text-center backdrop-blur-md">
+          <div className="relative mb-4 flex h-36 w-36 items-center justify-center overflow-hidden rounded-3xl border-2 border-[#ffd166] bg-gradient-to-b from-[#0d3b27] to-[#051a11] shadow-2xl animate-pulse">
+            {loadingGameMeta.img ? (
+              <img
+                src={loadingGameMeta.img}
+                alt={loadingGameMeta.alt}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="text-6xl drop-shadow-[0_4px_12px_rgba(255,209,102,0.5)]">
+                {loadingGameMeta.emoji}
+              </span>
+            )}
+          </div>
+          <div className="text-2xl font-black tracking-wide text-[#ffd166]">
+            {loadingGameMeta.title}
+          </div>
+          <p className="mt-2 text-xs text-[#bfe0cd]">Preparando mesa en tiempo real…</p>
+          <div className="mt-5 h-3 w-60 overflow-hidden rounded-full border border-[#ffd166]/40 bg-black/50 p-0.5">
+            <div className="h-full w-4/5 rounded-full bg-gradient-to-r from-[#d99b1e] via-[#ffd166] to-[#fff1b8] animate-pulse" />
+          </div>
+        </div>
+      )}
       <div className="garland-lights" />
       {!showAdminConsole && !activeMatch && <Snowfall zClass="z-[2]" />}
 
@@ -1306,7 +1801,7 @@ export default function App() {
             </div>
             <div className="mt-3 flex items-center justify-center gap-2">
               <h1 className="bg-gradient-to-r from-[#fff3c4] via-[#ffd166] to-[#e59a18] bg-clip-text text-3xl font-black tracking-wide text-transparent">
-                LUDO CASH
+                LUCK CASH
               </h1>
               <span className="rounded-md bg-gradient-to-r from-[#ffe89e] to-[#b8760b] px-1.5 py-0.5 text-[10px] font-black tracking-wider text-[#2a1b00]">
                 GOLD
@@ -1349,18 +1844,16 @@ export default function App() {
         </div>
       ) : !activeMatch ? (
         /* APP SHELL */
-        <div className="relative z-10 min-h-screen pb-20 pt-6 lg:pb-10 lg:pl-[248px]">
-          {/* Desktop Sidebar */}
-          <aside className="fixed bottom-4 left-4 top-6 z-20 hidden w-[216px] flex-col rounded-[24px] border-2 border-[#ffd166]/80 bg-[#041e13]/95 p-3.5 backdrop-blur-md lg:flex">
+        <div className="relative z-10 min-h-screen pb-24 pt-5 lg:pb-10 lg:pl-[248px]">
+          {/* Desktop Sidebar (Clean Two-Section Organization) */}
+          <aside className="fixed bottom-4 left-4 top-5 z-20 hidden w-[216px] flex-col rounded-[24px] border-2 border-[#ffd166]/80 bg-[#041e13]/95 p-3.5 backdrop-blur-md lg:flex">
             <div className="mb-3 flex items-center gap-2.5 border-b border-white/15 px-1.5 pb-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#ffe89e] to-[#b8760b] text-[#2a1b00] shadow">
                 <Crown className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display text-base font-black tracking-wide text-[#ffd166] leading-tight">
-                    LUDO CASH
-                  </span>
+                <div className="font-display text-base font-black tracking-wide text-[#ffd166] leading-tight">
+                  LUCK CASH
                 </div>
                 <button
                   type="button"
@@ -1373,82 +1866,146 @@ export default function App() {
               </div>
             </div>
 
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const active = screen === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setScreen(item.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-bold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-gradient-to-r from-[#ffe89e] to-[#d99b1e] text-[#2a1b00]'
-                        : 'text-[#bfe0cd] hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    {item.icon}
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="mt-auto space-y-2 rounded-xl border border-[#ffd166]/30 bg-black/30 p-3 text-xs text-[#bfe0cd]">
+            <div className="flex-1 space-y-3 overflow-y-auto pr-0.5">
               <div>
-                Créditos
-                <div className="mt-0.5 flex items-center gap-1.5 text-lg font-extrabold text-[#ffd166] tabular-nums">
-                  <CreditIcon className="h-5 w-5" />
-                  <span>{formatCredits(currentUser.balance)}</span>
+                <div className="px-2 pb-1 text-[10px] font-black tracking-wider text-[#ffd166]/80 uppercase">
+                  Juegos
                 </div>
+                <nav className="space-y-1">
+                  {sidebarGamesNav.map((item) => {
+                    const active = screen === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setScreen(item.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-extrabold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-gradient-to-r from-[#ffe89e] to-[#d99b1e] text-[#2a1b00]'
+                            : 'text-[#bfe0cd] hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="border-t border-white/10 pt-2">
+                <div className="px-2 pb-1 text-[10px] font-black tracking-wider text-[#bfe0cd]/75 uppercase">
+                  Club y Billetera
+                </div>
+                <nav className="space-y-1">
+                  {sidebarClubNav.map((item) => {
+                    const active = screen === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setScreen(item.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-extrabold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-gradient-to-r from-[#ffe89e] to-[#d99b1e] text-[#2a1b00]'
+                            : 'text-[#bfe0cd] hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-2 rounded-xl border border-[#ffd166]/30 bg-black/30 p-3 text-xs text-[#bfe0cd]">
+              <div className="flex items-center justify-between">
+                <span>Créditos</span>
+                <span className="flex items-center gap-1 text-sm font-extrabold text-[#ffd166] tabular-nums">
+                  <CreditIcon className="h-4 w-4" />
+                  <span>{formatCredits(currentUser.balance)}</span>
+                </span>
               </div>
               <div className="flex items-center justify-between border-t border-white/10 pt-2">
                 <span>Monedas</span>
                 <span className="font-extrabold text-[#ffd166] tabular-nums">
-                  🪙 {currentUser.coins}
+                  🪙 {formatCoins(currentUser.coins)}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2">
-                <button
-                  type="button"
-                  onClick={toggleAppMusicMute}
-                  className={`flex items-center justify-center gap-1 rounded-lg border py-1 text-[11px] font-bold cursor-pointer ${
-                    menuMusicMuted || sfxMuted
-                      ? 'border-white/15 bg-white/5 text-white/45'
-                      : 'border-[#ffd166]/45 bg-[#ffd166]/15 text-[#ffd166]'
-                  }`}
-                >
-                  <Music className="h-3.5 w-3.5" />
-                  <span>Música</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleAppSfxMute}
-                  className={`flex items-center justify-center gap-1 rounded-lg border py-1 text-[11px] font-bold cursor-pointer ${
-                    sfxMuted
-                      ? 'border-white/15 bg-white/5 text-[#ff8a8a]'
-                      : 'border-[#5ee69a]/40 bg-[#5ee69a]/15 text-[#5ee69a]'
-                  }`}
-                >
-                  {sfxMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                  <span>Audio</span>
-                </button>
+              <div className="space-y-2 border-t border-white/10 pt-2">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleAppMusicMute}
+                    className={`flex items-center justify-center gap-1 rounded-lg border py-1 text-[11px] font-bold cursor-pointer ${
+                      menuMusicMuted || sfxMuted || musicVolume <= 0
+                        ? 'border-white/15 bg-white/5 text-white/45'
+                        : 'border-[#ffd166]/45 bg-[#ffd166]/15 text-[#ffd166]'
+                    }`}
+                  >
+                    <Music className="h-3.5 w-3.5" />
+                    <span>Música</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleAppSfxMute}
+                    className={`flex items-center justify-center gap-1 rounded-lg border py-1 text-[11px] font-bold cursor-pointer ${
+                      sfxMuted
+                        ? 'border-white/15 bg-white/5 text-[#ff8a8a]'
+                        : 'border-[#5ee69a]/40 bg-[#5ee69a]/15 text-[#5ee69a]'
+                    }`}
+                  >
+                    {sfxMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    <span>Audio</span>
+                  </button>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-[#bfe0cd]">
+                    <span>Vol. música</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="tabular-nums text-[#ffd166]">
+                        {menuMusicMuted || sfxMuted ? '0%' : `${Math.round(musicVolume * 100)}%`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleNextMusicTrack}
+                        title="Cambiar canción aleatoria"
+                        className="flex h-5 w-5 items-center justify-center rounded bg-white/10 text-[#ffd166] hover:bg-white/20 cursor-pointer"
+                      >
+                        <SkipForward className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={menuMusicMuted || sfxMuted ? 0 : Math.round(musicVolume * 100)}
+                    onChange={(e) => handleMusicVolumeChange(Number(e.target.value) / 100)}
+                    aria-label="Volumen de la música"
+                    className="h-1.5 w-full cursor-pointer accent-[#ffd166]"
+                  />
+                </div>
               </div>
             </div>
           </aside>
 
           {/* Main Content Container */}
-          <div className="mx-auto max-w-[1100px] px-4">
-            {/* Mobile Top Header (crisp single-line badges, zero wrapping) */}
-            <header className="mb-3 flex items-center justify-between gap-2 lg:hidden">
+          <div className="mx-auto max-w-[1060px] px-4">
+            {/* Mobile Top Header (Clean Single-Row Wallet & Brand) */}
+            <header className="relative mb-4 flex items-center justify-between gap-2 lg:hidden">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#ffe89e] to-[#b8760b] text-[#2a1b00] shadow">
-                  <Crown className="h-4 w-4" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#ffe89e] to-[#b8760b] text-[#2a1b00] shadow">
+                  <Crown className="h-4.5 w-4.5" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 font-display text-sm font-black tracking-wide text-[#ffd166] leading-none">
-                    <span className="truncate">LUDO CASH</span>
-                    <span className="shrink-0 rounded bg-[#ffd166] px-1 py-0.5 text-[7px] font-black text-[#2a1b00]">
+                    <span className="truncate">LUCK CASH</span>
+                    <span className="shrink-0 rounded bg-[#ffd166] px-1 py-0.5 text-[8px] font-black text-[#2a1b00]">
                       GOLD
                     </span>
                   </div>
@@ -1465,10 +2022,10 @@ export default function App() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={toggleAppMusicMute}
-                  aria-label={menuMusicMuted ? 'Activar música' : 'Silenciar música'}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border cursor-pointer ${
-                    menuMusicMuted || sfxMuted
+                  onClick={() => setAudioMenuOpen((v) => !v)}
+                  aria-label="Control de música y volumen"
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer ${
+                    menuMusicMuted || sfxMuted || musicVolume <= 0
                       ? 'border-white/15 bg-white/10 text-white/45'
                       : 'border-[#ffd166]/60 bg-[#0b3b27] text-[#ffd166]'
                   }`}
@@ -1477,10 +2034,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setScreen('shop')}
+                  onClick={() => setScreen('wallet')}
                   className="whitespace-nowrap rounded-full border border-[#ffd166]/60 bg-[#0b3b27] px-2.5 py-1 text-[11px] font-extrabold text-[#ffd166] tabular-nums cursor-pointer"
                 >
-                  🪙 {currentUser.coins}
+                  🪙 {formatCoins(currentUser.coins)}
                 </button>
                 <button
                   type="button"
@@ -1491,244 +2048,331 @@ export default function App() {
                   <span>{formatCredits(currentUser.balance)}</span>
                 </button>
               </div>
-            </header>
 
-            {/* HOME (Game-First Arcade Hub) */}
-            {screen === 'home' && (
-              <div className="mx-auto flex min-h-[calc(100dvh-150px)] max-w-[680px] flex-col justify-between gap-4 py-1 lg:min-h-0 lg:block lg:space-y-6">
-                {/* Clean Unboxed Player Strip + Emblem */}
-                <div className="flex flex-col items-center text-center pt-1">
-                  <div className="flex items-center gap-2.5 text-xs font-bold text-[#d7f0e2]">
-                    <span className="truncate max-w-[160px] text-white">{effectiveUsername}</span>
-                    <span aria-hidden="true">·</span>
+              {audioMenuOpen && (
+                <div className="absolute right-0 top-11 z-40 w-64 rounded-2xl border border-[#ffd166]/45 bg-[#062216]/95 p-3 shadow-2xl backdrop-blur-md space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-[#ffd166]">Música y Volumen</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyId(currentUser.playerId)}
-                      className="inline-flex items-center gap-1 font-mono font-bold text-[#ffd166] hover:underline cursor-pointer"
+                      onClick={() => setAudioMenuOpen(false)}
+                      className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/10 text-white/75 cursor-pointer"
+                      aria-label="Cerrar panel de audio"
                     >
-                      <span>{currentUser.playerId}</span>
-                      <Copy className="h-3 w-3" />
+                      <X className="h-3.5 w-3.5" />
                     </button>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-extrabold text-[#ffd166] tabular-nums">
-                      🏆 {currentUser.wins}
-                    </span>
                   </div>
 
-                  {/* Iconic Game Emblem */}
-                  <div className="mt-4 flex flex-col items-center">
-                    <div className="relative flex h-20 w-20 items-center justify-center rounded-[26px] bg-gradient-to-b from-[#ffe89e] via-[#ffd166] to-[#b8760b] text-[#2a1b00] shadow-[0_7px_0_#7a4c04,0_14px_30px_rgba(0,0,0,0.45)]">
-                      <Crown className="h-11 w-11 drop-shadow-sm" />
-                    </div>
-                    <div className="mt-2.5 font-display text-3xl font-black tracking-wide text-[#ffd166] drop-shadow-[0_3px_8px_rgba(0,0,0,0.65)] sm:text-4xl">
-                      LUDO CASH
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-3 text-sm font-extrabold tabular-nums">
-                      <span className="inline-flex items-center gap-1.5 text-[#fff7e0]">
-                        <CreditIcon className="h-4.5 w-4.5" />
-                        <span>{formatCreditsLabel(currentUser.balance)}</span>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#bfe0cd]">
+                      <span>Volumen música</span>
+                      <span className="tabular-nums text-[#ffd166]">
+                        {menuMusicMuted || sfxMuted ? '0%' : `${Math.round(musicVolume * 100)}%`}
                       </span>
-                      <span className="text-[#ffd166]/60">·</span>
-                      <span className="text-[#ffd166]">🪙 {currentUser.coins}</span>
                     </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={2}
+                      value={menuMusicMuted || sfxMuted ? 0 : Math.round(musicVolume * 100)}
+                      onChange={(e) => handleMusicVolumeChange(Number(e.target.value) / 100)}
+                      aria-label="Volumen de la música"
+                      className="h-2 w-full cursor-pointer accent-[#ffd166]"
+                    />
                   </div>
-                </div>
 
-                {/* Big Glossy 3D Arcade Mode Tiles */}
-                <div className="grid grid-cols-2 gap-3.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPlayMode('classic');
-                      setScreen('play');
-                    }}
-                    className="group relative flex min-h-[178px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-[30px] border-t border-white/40 bg-gradient-to-b from-[#34d399] via-[#16a34a] to-[#15803d] px-4 py-7 text-white shadow-[0_8px_0_#0b4a22,0_16px_32px_rgba(0,0,0,0.45)] transition-transform active:translate-y-1 sm:min-h-[196px] cursor-pointer"
-                  >
-                    <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#ffd166]/90 bg-[#0d4f25] shadow-[0_6px_16px_rgba(0,0,0,0.4)] transition-transform group-hover:scale-105">
-                      <div className="grid h-12 w-12 grid-cols-2 gap-1 rounded-xl bg-white/95 p-1">
-                        <span className="rounded bg-[#009E49]" />
-                        <span className="rounded bg-[#F59E0B]" />
-                        <span className="rounded bg-[#DC0B2B]" />
-                        <span className="rounded bg-[#0B5FFF]" />
-                      </div>
-                      <img
-                        src={classicEmblemImg}
-                        alt="Modo Clásico"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                        className="absolute inset-0 h-full w-full object-cover"
-                      />
-                    </div>
-                    <span className="text-xl font-black tracking-tight drop-shadow sm:text-2xl">
-                      Clásico
-                    </span>
-                    <span className="rounded-full bg-black/20 px-3 py-0.5 text-xs font-extrabold text-white/95">
-                      4 ★
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPlayMode('timed_3');
-                      setScreen('play');
-                    }}
-                    className="group relative flex min-h-[178px] flex-col items-center justify-center gap-2.5 overflow-hidden rounded-[30px] border-t border-red-400/35 bg-gradient-to-b from-[#7f1d1d] via-[#450a0a] to-[#140306] px-4 py-7 text-white shadow-[0_8px_0_#2b0509,0_16px_32px_rgba(0,0,0,0.6)] transition-transform active:translate-y-1 sm:min-h-[196px] cursor-pointer"
-                  >
-                    <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#ef4444]/80 bg-black/60 shadow-[0_0_16px_rgba(220,38,38,0.45)] transition-transform group-hover:scale-105">
-                      <Skull className="h-8 w-8 text-[#fca5a5]" />
-                      <img
-                        src={survivalEmblemImg}
-                        alt="Modo Supervivencia"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                        className="absolute inset-0 h-full w-full object-cover"
-                      />
-                    </div>
-                    <span className="text-lg font-black tracking-tight text-[#fff1f2] drop-shadow sm:text-xl">
-                      Supervivencia
-                    </span>
-                    <span className="rounded-full border border-red-500/30 bg-black/35 px-3 py-0.5 text-xs font-extrabold text-[#fca5a5]">
-                      3m · 5m · Sobrevive
-                    </span>
-                  </button>
-                </div>
-
-                {/* Enlarged 3D Image Game Dock */}
-                <div className="space-y-3">
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setScreen('shop')}
-                      className="group flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#38bdf8] to-[#0284c7] py-2.5 text-xs font-extrabold text-white shadow-[0_5px_0_#075985] active:translate-y-0.5 cursor-pointer"
-                    >
-                      <span className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-white/55 bg-[#0369a1] shadow-md transition-transform group-hover:scale-105">
-                        <Store className="h-5 w-5" />
-                        <img
-                          src={shopBtnImg}
-                          alt="Tienda"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="absolute inset-0 h-full w-full object-cover"
-                        />
-                      </span>
-                      <span>Tienda</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setScreen('friends')}
-                      className="group flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#a78bfa] to-[#6d28d9] py-2.5 text-xs font-extrabold text-white shadow-[0_5px_0_#4c1d95] active:translate-y-0.5 cursor-pointer"
-                    >
-                      <span className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-white/55 bg-[#5b21b6] shadow-md transition-transform group-hover:scale-105">
-                        <Users className="h-5 w-5" />
-                        <img
-                          src={friendsBtnImg}
-                          alt="Amigos"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="absolute inset-0 h-full w-full object-cover"
-                        />
-                      </span>
-                      <span>Amigos</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setScreen('wallet')}
-                      className="group flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#ffe89e] to-[#d99b1e] py-2.5 text-xs font-extrabold text-[#2a1b00] shadow-[0_5px_0_#8a5a05] active:translate-y-0.5 cursor-pointer"
-                    >
-                      <span className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-[#7a4c04]/45 bg-[#b4780d] text-white shadow-md transition-transform group-hover:scale-105">
-                        <Wallet className="h-5 w-5" />
-                        <img
-                          src={walletBtnImg}
-                          alt="Caja"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="absolute inset-0 h-full w-full object-cover"
-                        />
-                      </span>
-                      <span>Caja</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setScreen('rank')}
-                      className="group flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-b from-[#f43f5e] to-[#be123c] py-2.5 text-xs font-extrabold text-white shadow-[0_5px_0_#881337] active:translate-y-0.5 cursor-pointer"
-                    >
-                      <span className="relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-[#ffd166]/70 bg-[#881337] shadow-md transition-transform group-hover:scale-105">
-                        <Trophy className="h-5 w-5" />
-                        <img
-                          src={rankingBtnImg}
-                          alt="Top"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="absolute inset-0 h-full w-full object-cover"
-                        />
-                      </span>
-                      <span>Top</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowHomeMore((v) => !v)}
-                      aria-label="Más opciones"
-                      className={`group flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold shadow-[0_5px_0_rgba(0,0,0,0.45)] active:translate-y-0.5 cursor-pointer ${
-                        showHomeMore
-                          ? 'bg-gradient-to-b from-[#ffe89e] to-[#d99b1e] text-[#2a1b00]'
-                          : 'bg-gradient-to-b from-[#1e4d38] to-[#0d2d1f] text-white hover:from-[#265f46]'
+                      onClick={toggleAppMusicMute}
+                      className={`flex items-center justify-center gap-1 rounded-xl border py-1.5 text-[11px] font-bold cursor-pointer ${
+                        menuMusicMuted || sfxMuted || musicVolume <= 0
+                          ? 'border-white/15 bg-white/5 text-white/55'
+                          : 'border-[#ffd166]/45 bg-[#ffd166]/15 text-[#ffd166]'
                       }`}
                     >
-                      <span
-                        className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-md transition-transform group-hover:scale-105 ${
-                          showHomeMore
-                            ? 'border-[#7a4c04]/40 bg-white/35 text-[#2a1b00]'
-                            : 'border-white/25 bg-black/35 text-[#ffd166]'
-                        }`}
-                      >
-                        <MoreHorizontal className="h-5 w-5" />
-                      </span>
-                      <span>Más</span>
+                      <Music className="h-3.5 w-3.5" />
+                      <span>{menuMusicMuted ? 'Off' : 'On'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleAppSfxMute}
+                      className={`flex items-center justify-center gap-1 rounded-xl border py-1.5 text-[11px] font-bold cursor-pointer ${
+                        sfxMuted
+                          ? 'border-white/15 bg-white/5 text-[#ff8a8a]'
+                          : 'border-[#5ee69a]/40 bg-[#5ee69a]/15 text-[#5ee69a]'
+                      }`}
+                    >
+                      {sfxMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                      <span>SFX</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextMusicTrack}
+                      className="flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/10 py-1.5 text-[11px] font-bold text-[#ffd166] hover:bg-white/20 cursor-pointer"
+                    >
+                      <SkipForward className="h-3.5 w-3.5" />
+                      <span>Otra</span>
                     </button>
                   </div>
+                </div>
+              )}
+            </header>
 
-                  {/* Secondary Buttons revealed on tapping "Más" */}
-                  {showHomeMore && (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setScreen('movements')}
-                        className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-white/12 bg-gradient-to-b from-black/35 to-black/55 py-2.5 text-xs font-bold text-[#bfe0cd] shadow-[0_4px_0_rgba(0,0,0,0.35)] hover:from-black/45 cursor-pointer"
-                      >
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ffd166]/20 text-[#ffd166]">
-                          <ClipboardList className="h-4 w-4" />
-                        </span>
-                        <span>Movimientos</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowNotebook(true)}
-                        className="flex min-h-[50px] items-center justify-center gap-2 rounded-2xl border border-white/12 bg-gradient-to-b from-black/35 to-black/55 py-2.5 text-xs font-bold text-[#ffd166] shadow-[0_4px_0_rgba(0,0,0,0.35)] hover:from-black/45 cursor-pointer"
-                      >
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ffd166]/20 text-[#ffd166]">
-                          <BookOpen className="h-4 w-4" />
-                        </span>
-                        <span>Guía</span>
-                      </button>
+            {/* HOME (Clean Ordered Visual 4-Game Gallery, Minimal Buttons) */}
+            {screen === 'home' && (
+              <div className="mx-auto max-w-[920px] space-y-5">
+                {/* Compact Player Greeting Strip */}
+                <div className="flex items-center justify-between gap-3 rounded-[22px] border border-[#ffd166]/35 bg-gradient-to-r from-[#0d3b27]/95 via-[#072618]/95 to-[#051a11]/95 px-4 py-3 shadow-lg">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {currentUser.photoURL ? (
+                      <img
+                        src={currentUser.photoURL}
+                        alt={effectiveUsername}
+                        referrerPolicy="no-referrer"
+                        className="h-10 w-10 shrink-0 rounded-2xl border-2 border-[#ffd166] object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#ffe89e] to-[#b8760b] text-[#2a1b00] shadow">
+                        <Crown className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-black text-white">
+                        Hola, {effectiveUsername}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-[#bfe0cd] tabular-nums">
+                        <span className="text-[#ffd166]">🏆 {currentUser.wins} victorias</span>
+                        <span>·</span>
+                        <span>{currentUser.played} jugadas</span>
+                      </div>
                     </div>
-                  )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowNotebook(true)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-black/35 px-3 py-1.5 text-xs font-bold text-[#bfe0cd] hover:bg-black/55 hover:text-white cursor-pointer"
+                  >
+                    <BookOpen className="h-3.5 w-3.5 text-[#ffd166]" />
+                    <span>Guía</span>
+                  </button>
+                </div>
+
+                {/* Ordered 5-Game Visual Showcase (Zero Decimals, Integer-Only) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between px-1">
+                    <h2 className="font-display text-sm font-black tracking-wide text-[#ffd166] uppercase">
+                      Salas de Juego
+                    </h2>
+                    <span className="text-[11px] font-bold text-[#bfe0cd]">
+                      Toca una portada para entrar
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    {/* 1. Garra Gold */}
+                    <button
+                      type="button"
+                      onClick={handleOpenClaw}
+                      className="group relative aspect-[4/3] w-full overflow-hidden rounded-[24px] border-2 border-[#38bdf8]/55 bg-gradient-to-b from-[#072b4d] via-[#04172b] to-[#020d1a] text-left shadow-[0_14px_32px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ffd166] cursor-pointer"
+                    >
+                      <div className="flex h-full w-full flex-col items-center justify-center pb-14">
+                        <div className="relative flex h-28 w-44 flex-col items-center justify-between rounded-2xl border-2 border-[#60a5fa]/60 bg-black/35 p-2.5 shadow-inner">
+                          <div className="h-1.5 w-full rounded-full bg-[#38bdf8]/40" />
+                          <div className="-mt-1 text-3xl transition-transform duration-300 group-hover:translate-y-1">
+                            🪝
+                          </div>
+                          <div className="flex items-center gap-2 text-2xl">
+                            <span>🧸</span>
+                            <span>🪙</span>
+                            <span>💎</span>
+                            <span>🐉</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020e1c]/95 via-[#020e1c]/20 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
+                        <div className="min-w-0">
+                          <div className="font-display text-lg font-black tracking-wide text-white drop-shadow sm:text-xl">
+                            GARRA GOLD
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-[#93c5fd]">
+                            Solo Créditos · Peluches de Oro y 5× Cr
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-[#ffd166] px-3 py-1.5 text-xs font-black text-[#2a1b00] shadow-md transition-transform group-hover:scale-105">
+                          Jugar
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* 2. Bingo Taiwanés — Perla del Oriente */}
+                    <button
+                      type="button"
+                      onClick={handleOpenTaiwanBingo}
+                      className="group relative aspect-[4/3] w-full overflow-hidden rounded-[24px] border-2 border-[#f43f5e]/55 bg-gradient-to-b from-[#6d0b1d] via-[#340611] to-[#1a0309] text-left shadow-[0_14px_32px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ffd166] cursor-pointer"
+                    >
+                      <div className="flex h-full w-full flex-col items-center justify-center pb-14">
+                        <div className="relative flex h-28 w-44 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[#ffd166]/65 bg-black/40 p-2.5 shadow-inner">
+                          <div className="flex items-center gap-1.5 text-2xl">
+                            <span>🍒</span>
+                            <span>🍉</span>
+                            <span>🔔</span>
+                            <span>⭐</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="h-3 w-3 rounded-full bg-[#ffd166] shadow-[0_0_8px_#ffd166]" />
+                            <span className="h-3 w-3 rounded-full bg-[#5ee69a] shadow-[0_0_8px_#5ee69a]" />
+                            <span className="h-3 w-3 rounded-full bg-[#38bdf8] shadow-[0_0_8px_#38bdf8]" />
+                            <span className="h-3 w-3 rounded-full bg-[#f43f5e] shadow-[0_0_8px_#f43f5e]" />
+                          </div>
+                          <div className="rounded-md bg-[#ffd166]/20 px-2 py-0.5 font-mono text-[10px] font-black text-[#ffd166]">
+                            AUMENTA HASTA 3× · PAGA 10×
+                          </div>
+                        </div>
+                      </div>
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1f040a]/95 via-[#1f040a]/20 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
+                        <div className="min-w-0">
+                          <div className="font-display text-lg font-black tracking-wide text-white drop-shadow sm:text-xl">
+                            BINGO TAIWANÉS
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-[#ffe89e]">
+                            Perla del Oriente · 4 Bolitas y Frutas
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-[#ffd166] px-3 py-1.5 text-xs font-black text-[#2a1b00] shadow-md transition-transform group-hover:scale-105">
+                          Jugar
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* 3. Dados de Oro */}
+                    <button
+                      type="button"
+                      onClick={handleOpenDice}
+                      className="group relative aspect-[4/3] w-full overflow-hidden rounded-[24px] border-2 border-[#ffd166]/55 bg-gradient-to-b from-[#134e32] via-[#072618] to-[#04140d] text-left shadow-[0_14px_32px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ffd166] cursor-pointer"
+                    >
+                      <div className="flex h-full w-full flex-col items-center justify-center pb-14">
+                        <div className="flex items-center gap-4">
+                          <div className="flex h-16 w-16 -rotate-6 items-center justify-center rounded-2xl border-2 border-[#fef08a] bg-gradient-to-br from-[#fff7d1] via-[#ffd166] to-[#b45309] text-3xl font-black text-[#2c1800] shadow-xl transition-transform group-hover:rotate-0">
+                            ⚄
+                          </div>
+                          <div className="flex h-16 w-16 rotate-6 items-center justify-center rounded-2xl border-2 border-[#fde68a] bg-gradient-to-br from-white via-[#f3e8d2] to-[#d6c29f] text-3xl font-black text-[#7f1d1d] shadow-xl transition-transform group-hover:rotate-0">
+                            ⚃
+                          </div>
+                        </div>
+                      </div>
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#03130c]/95 via-[#03130c]/20 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
+                        <div className="min-w-0">
+                          <div className="font-display text-lg font-black tracking-wide text-white drop-shadow sm:text-xl">
+                            DADOS DE ORO
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-[#ffe89e]">
+                            Mayor, Menor, Par, 7 o Dobles · 5×
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-[#ffd166] px-3 py-1.5 text-xs font-black text-[#2a1b00] shadow-md transition-transform group-hover:scale-105">
+                          Jugar
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* 4. Rueda Imperial */}
+                    <button
+                      type="button"
+                      onClick={handleOpenWheel}
+                      className="group relative aspect-[4/3] w-full overflow-hidden rounded-[24px] border-2 border-[#10b981]/50 bg-gradient-to-b from-[#064e3b] via-[#042f2e] to-[#021917] text-left shadow-[0_14px_32px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ffd166] cursor-pointer"
+                    >
+                      <div className="flex h-full w-full flex-col items-center justify-center pb-14">
+                        <svg
+                          viewBox="0 0 120 120"
+                          className="h-28 w-28 drop-shadow-[0_10px_22px_rgba(0,0,0,0.6)] transition-transform duration-500 group-hover:rotate-45"
+                        >
+                          <circle cx="60" cy="60" r="54" fill="#062216" stroke="#ffd166" strokeWidth="5" />
+                          <path d="M60 60 L60 8 A52 52 0 0 1 105 34 Z" fill="#10b981" />
+                          <path d="M60 60 L105 34 A52 52 0 0 1 105 86 Z" fill="#3b82f6" />
+                          <path d="M60 60 L105 86 A52 52 0 0 1 60 112 Z" fill="#f43f5e" />
+                          <path d="M60 60 L60 112 A52 52 0 0 1 15 86 Z" fill="#10b981" />
+                          <path d="M60 60 L15 86 A52 52 0 0 1 15 34 Z" fill="#3b82f6" />
+                          <path d="M60 60 L15 34 A52 52 0 0 1 60 8 Z" fill="#ffd166" />
+                          <circle cx="60" cy="60" r="14" fill="#071f14" stroke="#ffd166" strokeWidth="3" />
+                        </svg>
+                      </div>
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#021917]/95 via-[#021917]/20 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
+                        <div className="min-w-0">
+                          <div className="font-display text-lg font-black tracking-wide text-white drop-shadow sm:text-xl">
+                            RUEDA IMPERIAL
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-[#5ee69a]">
+                            Sectores en vivo · Hasta 12×
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-[#ffd166] px-3 py-1.5 text-xs font-black text-[#2a1b00] shadow-md transition-transform group-hover:scale-105">
+                          Jugar
+                        </span>
+                      </div>
+                    </button>
+
+                    {/* 5. Ludo Gold */}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenLudo('classic')}
+                      className="group relative aspect-[4/3] w-full overflow-hidden rounded-[24px] border-2 border-[#34d399]/50 bg-[#041810] text-left shadow-[0_14px_32px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ffd166] sm:col-span-2 sm:aspect-[21/9] cursor-pointer"
+                    >
+                      <img
+                        src={ludoCoverImg}
+                        alt="LUDO GOLD"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#03130c]/95 via-[#03130c]/30 to-transparent" />
+                      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
+                        <div className="min-w-0">
+                          <div className="font-display text-lg font-black tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)] sm:text-xl">
+                            LUDO GOLD
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-[#ffe89e] drop-shadow">
+                            Mesas 2–4 jugadores · Tienda incluida
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-xl bg-[#ffd166] px-3 py-1.5 text-xs font-black text-[#2a1b00] shadow-md transition-transform group-hover:scale-105">
+                          Jugar
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </section>
+
+                {/* Minimal Utility Strip (No Cluttered Extra Buttons) */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setScreen('wallet')}
+                    className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-[#ffd166]/40 bg-black/35 px-3 text-xs font-extrabold text-[#ffd166] hover:bg-black/55 cursor-pointer"
+                  >
+                    <Wallet className="h-4 w-4" />
+                    <span>Caja</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('friends')}
+                    className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/35 px-3 text-xs font-extrabold text-white hover:bg-black/55 cursor-pointer"
+                  >
+                    <Users className="h-4 w-4 text-[#bfe0cd]" />
+                    <span>Amigos</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('rank')}
+                    className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-white/15 bg-black/35 px-3 text-xs font-extrabold text-white hover:bg-black/55 cursor-pointer"
+                  >
+                    <Trophy className="h-4 w-4 text-[#ffd166]" />
+                    <span>Ranking</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -1749,10 +2393,71 @@ export default function App() {
               />
             )}
 
-            {/* SHOP */}
+            {/* GARRA GOLD */}
+            {screen === 'garra' && (
+              <ClawMachineView
+                user={currentUser}
+                username={effectiveUsername}
+                communityNames={communityNames}
+                isCloudMode={isCloudMode}
+                onGoBack={() => setScreen('home')}
+                onGoWallet={() => setScreen('wallet')}
+                onStartRound={(p) => handleStartArcadeRound('claw', p)}
+                onSettleRound={(p) => handleSettleArcadeRound('claw', p)}
+                onToast={showToast}
+              />
+            )}
+
+            {/* BINGO TAIWANÉS — PERLA DEL ORIENTE */}
+            {screen === 'bingo' && (
+              <TaiwanBingoView
+                user={currentUser}
+                username={effectiveUsername}
+                communityNames={communityNames}
+                isCloudMode={isCloudMode}
+                onGoBack={() => setScreen('home')}
+                onGoWallet={() => setScreen('wallet')}
+                onStartRound={(p) => handleStartArcadeRound('taiwan_bingo', p)}
+                onSettleRound={(p) => handleSettleArcadeRound('taiwan_bingo', p)}
+                onToast={showToast}
+              />
+            )}
+
+            {/* DADOS DE ORO */}
+            {screen === 'dados' && (
+              <DiceBetGameView
+                user={currentUser}
+                username={effectiveUsername}
+                communityNames={communityNames}
+                isCloudMode={isCloudMode}
+                onGoBack={() => setScreen('home')}
+                onGoWallet={() => setScreen('wallet')}
+                onStartRound={(p) => handleStartArcadeRound('dice', p)}
+                onSettleRound={(p) => handleSettleArcadeRound('dice', p)}
+                onToast={showToast}
+              />
+            )}
+
+            {/* RUEDA IMPERIAL */}
+            {screen === 'rueda' && (
+              <WheelBetView
+                user={currentUser}
+                username={effectiveUsername}
+                communityNames={communityNames}
+                isCloudMode={isCloudMode}
+                onGoBack={() => setScreen('home')}
+                onGoWallet={() => setScreen('wallet')}
+                onStartRound={(p) => handleStartArcadeRound('wheel', p)}
+                onSettleRound={(p) => handleSettleArcadeRound('wheel', p)}
+                onToast={showToast}
+              />
+            )}
+
+            {/* SHOP (Ludo-only Shop) */}
             {screen === 'shop' && (
               <ShopScreen
                 user={currentUser}
+                onGoBack={() => setScreen('play')}
                 onBuyItem={handleBuyItem}
                 onEquipItem={handleEquipItem}
               />
@@ -1855,7 +2560,7 @@ export default function App() {
 
                     <a
                       href={`https://wa.me/${promoterConfig.promoterPhone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-                        `Hola ${promoterConfig.promoterName}, soy ${effectiveUsername} (ID: ${currentUser.playerId}). Te envío la captura de mi Yape para recargar Créditos en LUDO CASH.`
+                        `Hola ${promoterConfig.promoterName}, soy ${effectiveUsername} (ID: ${currentUser.playerId}). Te envío la captura de mi Yape para recargar Créditos en LUCK CASH.`
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -1982,6 +2687,7 @@ export default function App() {
                     [
                       { id: 'all', label: 'Todo' },
                       { id: 'partida', label: 'Partidas' },
+                      { id: 'mision', label: 'Misiones' },
                       { id: 'tienda', label: 'Tienda' },
                       { id: 'recarga', label: 'Recargas' },
                       { id: 'retiro', label: 'Retiros' },
@@ -2017,11 +2723,13 @@ export default function App() {
                             ? m.result === 'ganada'
                               ? '🏆'
                               : '🎲'
-                            : m.kind === 'tienda'
-                              ? '🛍️'
-                              : m.kind === 'recarga'
-                                ? '💎'
-                                : '🎁';
+                            : m.kind === 'mision'
+                              ? '🎯'
+                              : m.kind === 'tienda'
+                                ? '🛍️'
+                                : m.kind === 'recarga'
+                                  ? '💎'
+                                  : '🎁';
                         const amtText =
                           m.kind === 'recarga' && m.status !== 'paid'
                             ? '—'
@@ -2060,11 +2768,11 @@ export default function App() {
                                     m.coinDelta > 0 ? 'text-[#ffd166]' : 'text-[#ff8a8a]'
                                   }`}
                                 >
-                                  {m.coinDelta > 0 ? `+${m.coinDelta}` : m.coinDelta} 🪙
+                                  {m.coinDelta > 0 ? `+${formatCoins(m.coinDelta)}` : `-${formatCoins(Math.abs(m.coinDelta))}`} 🪙
                                 </span>
                               ) : m.coinsEarned && m.coinsEarned > 0 ? (
                                 <span className="text-[11px] font-bold text-[#ffd166] tabular-nums">
-                                  +{m.coinsEarned} 🪙
+                                  +{formatCoins(m.coinsEarned)} 🪙
                                 </span>
                               ) : null}
                             </div>
@@ -2119,70 +2827,85 @@ export default function App() {
               const collectionCount =
                 currentUser.unlockedBoards.length +
                 currentUser.unlockedPieces.length +
-                currentUser.unlockedDice.length +
-                (currentUser.unlockedMusic?.length ?? 1);
+                currentUser.unlockedDice.length;
               const usedNames = currentUser.nameChangesUsed ?? 0;
               const freeNamesLeft = Math.max(0, APP_CFG.freeNameChanges - usedNames);
 
-              const achievements = [
+              const claimedMissions = currentUser.claimedMissions || [];
+              const missions = [
                 {
-                  id: 'first_win',
+                  id: 'm_first_win',
                   icon: '🏆',
                   title: 'Primera Victoria',
-                  desc: 'Gana tu primera partida',
+                  desc: 'Gana tu primera partida en cualquier sala',
                   val: currentUser.wins,
                   target: 1,
+                  rewardCoins: 100,
                 },
                 {
-                  id: 'streak_10',
-                  icon: '🔥',
-                  title: 'Campeón Dorado',
-                  desc: 'Alcanza 10 victorias',
-                  val: currentUser.wins,
-                  target: 10,
-                },
-                {
-                  id: 'veteran_25',
-                  icon: '🎲',
-                  title: 'Veterano de Mesa',
-                  desc: 'Juega 25 partidas',
-                  val: currentUser.played,
-                  target: 25,
-                },
-                {
-                  id: 'collector',
-                  icon: '🎨',
-                  title: 'Coleccionista',
-                  desc: 'Desbloquea 6 diseños',
-                  val: currentUser.unlockedBoards.length + currentUser.unlockedPieces.length,
-                  target: 6,
-                },
-                {
-                  id: 'music_fan',
-                  icon: '🎵',
-                  title: 'Melómano',
-                  desc: 'Obtén 2 melodías',
-                  val: currentUser.unlockedMusic?.length ?? 1,
-                  target: 2,
-                },
-                {
-                  id: 'social',
-                  icon: '🤝',
-                  title: 'Mesa Completa',
-                  desc: 'Agrega 3 amigos',
-                  val: currentUser.friends.length,
+                  id: 'm_claw_3',
+                  icon: '🪝',
+                  title: 'Maestro de la Garra',
+                  desc: 'Juega 3 turnos en Garra Gold',
+                  val: currentUser.clawPlayed || 0,
                   target: 3,
+                  rewardCoins: 120,
+                },
+                {
+                  id: 'm_bingo_3',
+                  icon: '🍒',
+                  title: 'Perla del Oriente',
+                  desc: 'Lanza 3 rondas en Bingo Taiwanés',
+                  val: currentUser.bingoPlayed || 0,
+                  target: 3,
+                  rewardCoins: 150,
+                },
+                {
+                  id: 'm_arcade_5',
+                  icon: '🎲',
+                  title: 'Rey del Azar',
+                  desc: 'Completa 5 rondas en Dados o Rueda',
+                  val: currentUser.arcadePlayed || 0,
+                  target: 5,
+                  rewardCoins: 150,
+                },
+                {
+                  id: 'm_veteran_15',
+                  icon: '🔥',
+                  title: 'Veterano Dorado',
+                  desc: 'Juega 15 partidas totales',
+                  val: currentUser.played,
+                  target: 15,
+                  rewardCoins: 250,
+                },
+                {
+                  id: 'm_social_2',
+                  icon: '🤝',
+                  title: 'Mesa con Amigos',
+                  desc: 'Agrega 2 amigos en LUCK CASH',
+                  val: currentUser.friends.length,
+                  target: 2,
+                  rewardCoins: 120,
                 },
               ];
 
+              const claimableCount = missions.filter(
+                (m) => m.val >= m.target && !claimedMissions.includes(m.id)
+              ).length;
+
               return (
                 <div className="mx-auto max-w-[740px] space-y-3">
-                  {/* Profile | Logros Segmented Bar */}
+                  {/* Profile | Misiones Segmented Bar */}
                   <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/15 bg-black/35 p-1">
                     {(
                       [
-                        { id: 'perfil', label: 'Perfil', icon: <User className="h-4 w-4" /> },
-                        { id: 'logros', label: 'Logros', icon: <Award className="h-4 w-4" /> },
+                        { id: 'perfil', label: 'Perfil', icon: <User className="h-4 w-4" />, badge: 0 },
+                        {
+                          id: 'logros',
+                          label: 'Misiones',
+                          icon: <Award className="h-4 w-4" />,
+                          badge: claimableCount,
+                        },
                       ] as const
                     ).map((t) => {
                       const active = accountTab === t.id;
@@ -2199,6 +2922,11 @@ export default function App() {
                         >
                           {t.icon}
                           <span>{t.label}</span>
+                          {t.badge > 0 && (
+                            <span className="rounded-full bg-[#e0263f] px-1.5 py-0.2 text-[10px] font-black text-white">
+                              {t.badge}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -2444,43 +3172,76 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    /* Logros Tab */
+                    /* Misiones Tab (Claimable Integer Coin Rewards) */
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {achievements.map((ach) => {
-                        const unlocked = ach.val >= ach.target;
-                        const pct = Math.min(100, Math.round((ach.val / ach.target) * 100));
+                      {missions.map((m) => {
+                        const unlocked = m.val >= m.target;
+                        const claimed = claimedMissions.includes(m.id);
+                        const pct = Math.min(100, Math.round((m.val / m.target) * 100));
                         return (
                           <div
-                            key={ach.id}
-                            className={`flex items-center gap-3 rounded-2xl border p-3.5 ${
-                              unlocked
-                                ? 'border-[#ffd166]/70 bg-gradient-to-r from-[#244a1f]/90 to-[#0e3221]/90 shadow-lg'
-                                : 'border-white/12 bg-black/35 opacity-80'
+                            key={m.id}
+                            className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5 ${
+                              claimed
+                                ? 'border-[#5ee69a]/50 bg-[#0b2e1f]/80'
+                                : unlocked
+                                  ? 'border-[#ffd166] bg-gradient-to-r from-[#244a1f]/95 to-[#0e3221]/95 shadow-lg'
+                                  : 'border-white/12 bg-black/35 opacity-85'
                             }`}
                           >
-                            <span
-                              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl ${
-                                unlocked ? 'bg-[#ffd166]/20 ring-1 ring-[#ffd166]' : 'bg-white/10 grayscale'
-                              }`}
-                            >
-                              {ach.icon}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="truncate text-sm font-black text-white">{ach.title}</span>
-                                <span className="text-[11px] font-extrabold text-[#ffd166] tabular-nums">
-                                  {Math.min(ach.val, ach.target)}/{ach.target}
+                            <div className="flex items-center gap-3">
+                              <span
+                                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl ${
+                                  unlocked ? 'bg-[#ffd166]/20 ring-1 ring-[#ffd166]' : 'bg-white/10'
+                                }`}
+                              >
+                                {m.icon}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-sm font-black text-white">
+                                    {m.title}
+                                  </span>
+                                  <span className="text-[11px] font-extrabold text-[#ffd166] tabular-nums">
+                                    {Math.min(m.val, m.target)}/{m.target}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-[#bfe0cd]">{m.desc}</div>
+                                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/50">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      unlocked ? 'bg-[#5ee69a]' : 'bg-[#ffd166]'
+                                    }`}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between border-t border-white/10 pt-2">
+                              <span className="font-mono text-xs font-black text-[#ffd166]">
+                                Recompensa: +{m.rewardCoins} 🪙
+                              </span>
+                              {claimed ? (
+                                <span className="inline-flex items-center gap-1 rounded-xl bg-[#5ee69a]/15 px-2.5 py-1 text-[11px] font-black text-[#5ee69a]">
+                                  <Check className="h-3.5 w-3.5" />
+                                  Reclamada
                                 </span>
-                              </div>
-                              <div className="text-[11px] text-[#bfe0cd]">{ach.desc}</div>
-                              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/50">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    unlocked ? 'bg-[#5ee69a]' : 'bg-[#ffd166]'
-                                  }`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
+                              ) : unlocked ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleClaimMission(m.id, m.rewardCoins, m.title)
+                                  }
+                                  className="rounded-xl bg-gradient-to-b from-[#ffe89e] to-[#d99b1e] px-3 py-1.5 text-xs font-black text-[#2a1b00] shadow cursor-pointer"
+                                >
+                                  Reclamar +{m.rewardCoins} 🪙
+                                </button>
+                              ) : (
+                                <span className="text-[11px] font-bold text-white/45">
+                                  En progreso
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
@@ -2492,26 +3253,24 @@ export default function App() {
             })()}
           </div>
 
-          {/* Mobile Bottom Navigation (Compact <= 60px) */}
+          {/* Mobile Bottom Navigation (Compact 5-tab bar) */}
           <nav className="fixed bottom-0 left-0 right-0 z-20 flex h-14 items-center justify-around border-t border-[#ffd166]/60 bg-[#041e13]/95 backdrop-blur-md lg:hidden">
-            {navItems
-              .filter((item) => item.id !== 'rank' && item.id !== 'movements')
-              .map((item) => {
-                const active = screen === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setScreen(item.id)}
-                    className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
-                      active ? 'text-[#ffd166]' : 'text-[#bfe0cd]'
-                    }`}
-                  >
-                    {item.icon}
-                    <span>{item.shortLabel}</span>
-                  </button>
-                );
-              })}
+            {mobileBottomNav.map((item) => {
+              const active = screen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setScreen(item.id)}
+                  className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
+                    active ? 'text-[#ffd166]' : 'text-[#bfe0cd]'
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
         </div>
       ) : null}
@@ -2703,9 +3462,9 @@ export default function App() {
                   1
                 </span>
                 <div>
-                  <b className="text-[#1f1409]">Clásico y Supervivencia 3m / 5m</b>
+                  <b className="text-[#1f1409]">Garra Gold y Bingo Taiwanés</b>
                   <p className="text-xs text-[#5c4328]">
-                    Gana llegando con 4 fichas o sobrevive eliminando rivales 💀 antes que acabe el reloj.
+                    Atrapa peluches de oro o cápsulas con Créditos en la Garra Gold y lanza 4 bolitas en Perla del Oriente (Bingo Taiwanés).
                   </p>
                 </div>
               </div>
@@ -2714,9 +3473,9 @@ export default function App() {
                   2
                 </span>
                 <div>
-                  <b className="text-[#1f1409]">ID de jugador y Amigos</b>
+                  <b className="text-[#1f1409]">Dados de Oro, Rueda Imperial y Ludo Gold</b>
                   <p className="text-xs text-[#5c4328]">
-                    Comparte tu ID, agrega amistades e invítalas a mesas de 2 a 4 jugadores.
+                    Apuestas enteras sin decimales, mesas en vivo y partidas de Ludo 2–4 jugadores.
                   </p>
                 </div>
               </div>
@@ -2725,9 +3484,9 @@ export default function App() {
                   3
                 </span>
                 <div>
-                  <b className="text-[#1f1409]">Apuestas con Monedas o Créditos</b>
+                  <b className="text-[#1f1409]">Misiones y Recompensas</b>
                   <p className="text-xs text-[#5c4328]">
-                    Juega gratis, apuesta monedas del juego o Créditos.
+                    Completa misiones en tu Cuenta para reclamar monedas gratis cada vez que juegas.
                   </p>
                 </div>
               </div>
@@ -2736,9 +3495,9 @@ export default function App() {
                   4
                 </span>
                 <div>
-                  <b className="text-[#1f1409]">Tienda Temática</b>
+                  <b className="text-[#1f1409]">Tienda Temática de Ludo</b>
                   <p className="text-xs text-[#5c4328]">
-                    Tableros, fichas y dados 3D: Mundiales, Banderas, Deportes, Anime y Pelis.
+                    Personaliza tableros, fichas y dados 3D dentro de la sala de Ludo Gold.
                   </p>
                 </div>
               </div>
@@ -2757,19 +3516,25 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating Promoter Chat Bubble (Recargas / Retiros por WhatsApp) */}
-      {currentUser && !activeMatch && !showAdminConsole && (
-        <PromoterChatBubble
-          open={promoterChatOpen}
-          onToggle={setPromoterChatOpen}
-          playerId={currentUser.playerId}
-          username={effectiveUsername}
-          balanceCents={currentUser.balance}
-          promoter={promoterConfig}
-          initialMode={promoterChatMode}
-          onCopyText={handleCopyText}
-        />
-      )}
+      {/* Floating Promoter Chat Bubble (Hidden inside active games so buttons never overlap) */}
+      {currentUser &&
+        !activeMatch &&
+        !showAdminConsole &&
+        screen !== 'garra' &&
+        screen !== 'bingo' &&
+        screen !== 'dados' &&
+        screen !== 'rueda' && (
+          <PromoterChatBubble
+            open={promoterChatOpen}
+            onToggle={setPromoterChatOpen}
+            playerId={currentUser.playerId}
+            username={effectiveUsername}
+            balanceCents={currentUser.balance}
+            promoter={promoterConfig}
+            initialMode={promoterChatMode}
+            onCopyText={handleCopyText}
+          />
+        )}
 
       {/* iOS-Style Admin Console (Black / White / Cream RGBA — Authorized Google Admin Only) */}
       {showAdminConsole && isGoogleAdmin && (

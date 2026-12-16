@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Dices, LayoutGrid, Music, Palette, Play, Square } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowLeft, Check, Dices, LayoutGrid, Palette } from 'lucide-react';
 import {
   BoardThemeId,
   DiceStyleId,
   LudoState,
-  MusicTrackId,
   PieceStyleId,
   UserAccount,
 } from '../types';
@@ -12,7 +11,6 @@ import {
   BOARD_CATALOG,
   CatalogCategoryTag,
   DICE_CATALOG,
-  MUSIC_CATALOG,
   PIECE_CATALOG,
 } from '../utils/catalog';
 import { COL_DARK, COL_HEX } from '../utils/ludoEngine';
@@ -22,11 +20,12 @@ import { CreditIcon } from './CreditIcon';
 import { Dice3D } from './Dice3D';
 import { LudoBoard, PieceGraphic } from './LudoBoard';
 
-type ShopCategory = 'board' | 'piece' | 'dice' | 'music';
+type ShopCategory = 'board' | 'piece' | 'dice';
 type ShopFilter = 'all' | CatalogCategoryTag | 'owned';
 
 interface ShopScreenProps {
   user: UserAccount;
+  onGoBack?: () => void;
   onBuyItem: (
     category: ShopCategory,
     itemId: string,
@@ -53,21 +52,15 @@ const PREVIEW_STATE: LudoState = {
 
 export const ShopScreen: React.FC<ShopScreenProps> = ({
   user,
+  onGoBack,
   onBuyItem,
   onEquipItem,
 }) => {
   const [tab, setTab] = useState<ShopCategory>('board');
   const [filter, setFilter] = useState<ShopFilter>('all');
-  const [previewingId, setPreviewingId] = useState<MusicTrackId | null>(null);
   const [dicePreview, setDicePreview] = useState<
     Record<string, { value: number; rollCount: number; rolling: boolean }>
   >({});
-
-  useEffect(() => {
-    return () => {
-      sound.stopPreview(true);
-    };
-  }, []);
 
   const matchesFilter = (tag: CatalogCategoryTag, owned: boolean) => {
     if (filter === 'all') return true;
@@ -84,22 +77,6 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
   const filteredDice = DICE_CATALOG.filter((item) =>
     matchesFilter(item.tag, user.unlockedDice.includes(item.id))
   );
-  const filteredMusic = MUSIC_CATALOG.filter((item) =>
-    matchesFilter(item.tag, user.unlockedMusic.includes(item.id))
-  );
-
-  const toggleMusicPreview = (id: MusicTrackId) => {
-    sound.unlockAudio();
-    if (previewingId === id) {
-      sound.stopPreview(true);
-      setPreviewingId(null);
-      return;
-    }
-    setPreviewingId(id);
-    sound.previewTrack(id, () => {
-      setPreviewingId((curr) => (curr === id ? null : curr));
-    });
-  };
 
   const triggerPreviewRoll = (id: DiceStyleId) => {
     const nextVal = Math.floor(Math.random() * 6) + 1;
@@ -126,14 +103,46 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
 
   return (
     <div className="space-y-3">
+      {/* Ludo Shop Header */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#ffd166]/35 bg-gradient-to-r from-[#0d3b27]/95 to-[#062115]/95 px-3.5 py-2.5 shadow-lg">
+        <div className="flex items-center gap-2.5">
+          {onGoBack && (
+            <button
+              type="button"
+              onClick={onGoBack}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+              aria-label="Volver a Ludo"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+          <div>
+            <h2 className="font-display text-base font-black text-[#ffd166] leading-tight">
+              Tienda de Ludo
+            </h2>
+            <p className="text-[11px] font-semibold text-[#bfe0cd]">
+              Personaliza tus tableros, fichas y dados
+            </p>
+          </div>
+        </div>
+        {onGoBack && (
+          <button
+            type="button"
+            onClick={onGoBack}
+            className="rounded-xl border border-[#ffd166]/45 bg-black/35 px-3 py-1.5 text-xs font-extrabold text-[#ffd166] hover:bg-black/55 cursor-pointer"
+          >
+            Volver a Ludo
+          </button>
+        )}
+      </div>
+
       {/* Main Category Tabs */}
-      <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/15 bg-black/30 p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-white/15 bg-black/30 p-1">
         {(
           [
             { id: 'board', label: 'Tableros', icon: <LayoutGrid className="h-3.5 w-3.5 shrink-0" /> },
             { id: 'piece', label: 'Fichas', icon: <Palette className="h-3.5 w-3.5 shrink-0" /> },
             { id: 'dice', label: 'Dados', icon: <Dices className="h-3.5 w-3.5 shrink-0" /> },
-            { id: 'music', label: 'Sonidos', icon: <Music className="h-3.5 w-3.5 shrink-0" /> },
           ] as const
         ).map((t) => {
           const active = tab === t.id;
@@ -141,13 +150,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
             <button
               key={t.id}
               type="button"
-              onClick={() => {
-                if (t.id !== 'music' && previewingId) {
-                  sound.stopPreview(true);
-                  setPreviewingId(null);
-                }
-                setTab(t.id);
-              }}
+              onClick={() => setTab(t.id)}
               className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1.5 py-2.5 text-[11px] font-extrabold transition-colors sm:text-xs cursor-pointer ${
                 active
                   ? 'bg-[#ffd166] text-[#3a2600] shadow'
@@ -472,149 +475,6 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({
         </div>
       )}
 
-      {/* MUSIC & SOUND PACKS GRID */}
-      {tab === 'music' && (
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredMusic.map((item) => {
-            const unlocked = user.unlockedMusic.includes(item.id);
-            const equipped = user.equippedMusic === item.id;
-            const previewing = previewingId === item.id;
-            const canCoins = user.coins >= item.coinPrice;
-            const canCash = user.balance >= item.cashPriceCents;
-
-            return (
-              <div
-                key={item.id}
-                className={`flex flex-col justify-between rounded-[22px] border p-4 shadow-lg backdrop-blur-sm transition-all ${
-                  equipped
-                    ? 'border-[#ffd166] bg-[#0d462d]/90 ring-1 ring-[#ffd166]/40'
-                    : 'border-white/15 bg-white/[0.08]'
-                }`}
-              >
-                <div>
-                  <div
-                    className="relative flex h-24 items-center justify-between overflow-hidden rounded-2xl border border-white/15 bg-[#052316]/90 px-4"
-                    style={{
-                      boxShadow: previewing
-                        ? `inset 0 0 28px ${item.accentColor}55`
-                        : `inset 0 0 18px ${item.accentColor}28`,
-                    }}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className="flex h-12 w-12 items-center justify-center rounded-2xl text-2xl shadow-md ring-2 ring-white/25"
-                        style={{ backgroundColor: `${item.accentColor}cc` }}
-                      >
-                        {item.emoji}
-                      </span>
-                      <div className="flex items-end gap-1 h-8" aria-hidden="true">
-                        {[0.55, 0.95, 0.7, 1, 0.6].map((h, idx) => (
-                          <span
-                            key={idx}
-                            className={`w-1.5 rounded-full transition-all ${
-                              previewing ? 'animate-pulse' : ''
-                            }`}
-                            style={{
-                              height: previewing
-                                ? `${Math.round(h * 30)}px`
-                                : `${Math.round(h * 14)}px`,
-                              backgroundColor: previewing ? '#ffd166' : item.accentColor,
-                              animationDelay: `${idx * 110}ms`,
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleMusicPreview(item.id)}
-                      className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold shadow transition-transform active:scale-95 cursor-pointer ${
-                        previewing
-                          ? 'bg-[#ffd166] text-[#2a1b00]'
-                          : 'border border-white/20 bg-white/12 text-white hover:bg-white/20'
-                      }`}
-                    >
-                      {previewing ? (
-                        <>
-                          <Square className="h-3.5 w-3.5 fill-current" />
-                          <span>Parar</span>
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          <span>Escuchar</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <h3 className="truncate text-xs font-bold text-white sm:text-sm">{item.name}</h3>
-                    {equipped && (
-                      <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#ffd166] p-1 text-[#3a2600]">
-                        <Check className="h-3 w-3" />
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#bfe0cd]">
-                    {item.description}
-                  </p>
-                </div>
-
-                <div className="mt-3 pt-1">
-                  {unlocked ? (
-                    <button
-                      type="button"
-                      disabled={equipped}
-                      onClick={() => {
-                        sound.stopPreview(false);
-                        setPreviewingId(null);
-                        onEquipItem('music', item.id);
-                      }}
-                      className={`flex min-h-[38px] w-full items-center justify-center gap-1 rounded-xl text-xs font-bold transition-all ${
-                        equipped
-                          ? 'bg-[#5ee69a]/20 text-[#5ee69a] border border-[#5ee69a]/40 cursor-default'
-                          : 'bg-gradient-to-b from-[#1d7a4a] to-[#0f5132] text-white shadow-[0_3px_0_#0a3a23] active:translate-y-0.5 cursor-pointer'
-                      }`}
-                    >
-                      {equipped ? '✓ En uso' : 'Equipar música'}
-                    </button>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={!canCoins}
-                        onClick={() => {
-                          sound.stopPreview(false);
-                          setPreviewingId(null);
-                          onBuyItem('music', item.id, 'coins');
-                        }}
-                        className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-gradient-to-b from-[#ffe08a] to-[#d99b1e] px-2 text-xs font-extrabold text-[#3a2600] shadow-[0_3px_0_#9a6b10] active:translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                      >
-                        <span>🪙 {item.coinPrice.toLocaleString('es-PE')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canCash}
-                        onClick={() => {
-                          sound.stopPreview(false);
-                          setPreviewingId(null);
-                          onBuyItem('music', item.id, 'cash');
-                        }}
-                        className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                      >
-                        <CreditIcon className="h-4 w-4" />
-                        <span>{formatCreditsLabel(item.cashPriceCents)}</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 };
