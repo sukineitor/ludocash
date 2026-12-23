@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Despiece, taller 3D</title>
+<meta name="claude:search" content="Taller mecánico digital en 3D para motos lineales, mototaxi, hatchback, sedán, SUV y camioneta. Se gira el modelo, se ve en rayos X o despiezado, se toca cada pieza para leer su ficha, se busca un síntoma para ver las causas probables, se siguen guías de reparación paso a paso, se comparan repuestos y se lleva el plan de mantenimiento con listas de taller y de compras. Interfaz oscura con el vehículo al centro. También: vista explosiva, simulador de mecánica, manual interactivo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#15171a">
+<meta name="description" content="Taller mecánico en 3D: explora, diagnostica y repara motos, mototaxi y autos, pieza por pieza.">
+<meta property="og:title" content="Despiece, taller 3D"><meta property="og:description" content="Explora, diagnostica y repara motos, mototaxi y autos, pieza por pieza."><meta property="og:type" content="website"><meta property="og:locale" content="es_PE">
+<link rel="manifest" href="app.webmanifest"><link rel="icon" href="img/icon-192.png"><link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/"}}</script>
+</head>
+<body>
+<div id="stage"><canvas id="view" aria-label="Modelo 3D del vehículo. Arrastra para girar, pellizca o usa la rueda para acercar."></canvas><div id="tags"></div><div id="tip" hidden></div></div>
+<div id="load" role="status"><h1>Despiece</h1><p id="loadmsg">Cargando el taller 3D…</p><i></i></div>
+<header id="top"><b>Despiece</b><button id="vehbtn" data-a="panel:veh" aria-label="Cambiar vehículo"></button><span id="ctx"></span></header>
+<nav id="rail" aria-label="Secciones"></nav>
+<aside id="panel" hidden aria-label="Panel"></aside>
+<aside id="sheet" hidden aria-label="Ficha de la pieza"></aside>
+<div id="tools" role="toolbar" aria-label="Cámara y efectos"></div>
+<div id="menu" hidden></div>
+<div id="dock"></div>
+<div id="report"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/ui.js" onerror="document.getElementById('loadmsg').textContent='No se pudo cargar el taller. Revisa tu conexión y recarga la página.'"></script>
+</body>
+</html>
