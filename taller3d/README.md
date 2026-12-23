@@ -10,7 +10,19 @@ Son módulos estáticos, sin compilación. Desde la raíz del repositorio:
 python3 -m http.server 8000
 ```
 
-Luego abre `http://localhost:8000/taller3d/`. Necesita conexión la primera vez: three.js 0.180.0 y las fuentes llegan por CDN.
+Luego abre `http://localhost:8000/taller3d/`. three.js 0.180.0 y las fuentes van incluidas en `vendor/`: tras la primera visita funciona sin conexión.
+
+## Desplegar
+
+Es una web instalable (PWA) con sitio propio en Netlify. Antes de cada despliegue, regenera la lista sin conexión y sube la carpeta:
+
+```bash
+node taller3d/scripts/sw.mjs
+```
+
+```bash
+npx netlify-cli deploy --prod --no-build --dir=taller3d --site=despiece-taller3d
+```
 
 ## Archivos
 
@@ -21,8 +33,10 @@ Luego abre `http://localhost:8000/taller3d/`. Necesita conexión la primera vez:
 | `js/vehicles.js` | Catálogo: medidas, datos técnicos y plan de mantenimiento |
 | `js/data-parts.js`, `js/data-moto.js` | Fichas, guías paso a paso y repuestos |
 | `js/data-symptoms.js` | Síntomas, causas, flujos y conexiones |
-| `js/scene.js` | Cámara, rayos X, despiece, selección y flujos |
+| `js/data-codes.js` | Códigos de escáner OBD-II |
+| `js/scene.js` | Cámara, rayos X, despiece, corte, selección y flujos |
 | `js/store.js` | Notas, listas e historial (localStorage y, si existe, base de datos privada) |
+| `app.webmanifest`, `scripts/sw.mjs` | Instalación y uso sin conexión |
 | `js/ui.js`, `css/app.css` | Interfaz |
 
 Para agregar un vehículo, añade una entrada en `vehicles.js` y su miniatura en `img/`. Para agregar un síntoma, una entrada en `data-symptoms.js`.

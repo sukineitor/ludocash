@@ -5,9 +5,9 @@ import { Builder, clamp, lerp, smooth } from './kit.js';
 
 export const COL = { ok: 0x35c47c, soon: 0xf2b53a, bad: 0xf0483e, sel: 0x6fb4ff, r1: 0xf0483e, r2: 0xf58a2c, r3: 0xf2c84a };
 const ghostMat = (color, k) => new T.ShaderMaterial({
-  uniforms: { c: { value: new T.Color(color) }, k: { value: k } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide,
-  vertexShader: 'varying vec3 n,v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
-  fragmentShader: 'uniform vec3 c; uniform float k; varying vec3 n,v; void main(){ float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.2); gl_FragColor=vec4(c*(f*.95+.045)*k,1.); }',
+  uniforms: { c: { value: new T.Color(color) }, k: { value: k } }, transparent: true, depthWrite: false, clipping: true, blending: T.AdditiveBlending, side: T.FrontSide,
+  vertexShader: '#include <clipping_planes_pars_vertex>\nvarying vec3 n,v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); vec4 mvPosition=p;\n#include <clipping_planes_vertex>\n n=normalize(normalMatrix*normal); v=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
+  fragmentShader: '#include <clipping_planes_pars_fragment>\nuniform vec3 c; uniform float k; varying vec3 n,v; void main(){\n#include <clipping_planes_fragment>\n float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.2); gl_FragColor=vec4(c*(f*.95+.045)*k,1.); }',
 });
 
 export class Stage {
@@ -15,7 +15,7 @@ export class Stage {
     this.canvas = canvas; this.labelBox = labels; this.dirty = 30; this.anims = []; this.fx = 0; this.fxTo = 0; this.running = false; this.time = 0; this.pulled = new Map(); this.inset = { l: 0, r: 0, t: 0, b: 0 }; this.insetNow = { x: 0, y: 0 };
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; this.small = Math.min(innerWidth, innerHeight) < 620;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, this.small ? 1.75 : 2)); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.3; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
+    r.setPixelRatio(Math.min(devicePixelRatio, this.small ? 1.75 : 2)); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.3; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.localClippingEnabled = true; this.plane = new T.Plane(new T.Vector3(0, 0, -1), 9); this.cut = null;
     const s = this.s = new T.Scene(); s.background = new T.Color(0x15171a); s.fog = new T.Fog(0x15171a, 13, 30);
     this.cam = new T.PerspectiveCamera(34, 1, .02, 80); this.cam.position.set(5, 2.4, 5);
     const c = this.c = new OrbitControls(this.cam, canvas); c.enableDamping = true; c.dampingFactor = .08; c.minDistance = .12; c.maxDistance = 34; c.maxPolarAngle = Math.PI * .93; c.zoomToCursor = true; c.addEventListener('change', () => this.touch()); c.addEventListener('start', () => { this.camAnim = null; });
@@ -83,6 +83,14 @@ export class Stage {
     this.r.shadowMap.needsUpdate = true; this.touch(6);
   }
 
+  // Corte longitudinal: oculta lo que está a la derecha del plano z = c (null lo desactiva)
+  setCut(c) {
+    const on = c != null, was = this.cut != null; this.cut = c; if (on) this.plane.constant = c;
+    if (on !== was || on) { const M = new Set([...Object.values(this.ghost), ...Object.values(this.solid), ...this.selCache.values()]); for (const P of this.v.parts.values()) for (const u of P.units) for (const m of u.meshes) M.add(m.userData.base);
+      for (const m of M) { if (!!m.clippingPlanes?.length === on) continue; m.clippingPlanes = on ? [this.plane] : null; m.clipShadows = on; if (!m.isShaderMaterial) { m.userData.side ??= m.side; m.side = on ? T.DoubleSide : m.userData.side; } m.needsUpdate = true; } }
+    this.r.shadowMap.needsUpdate = true; this.touch(6);
+  }
+
   /* ---------- Cámara ---------- */
   boxOf(ids, one, final) { const b = new T.Box3(), t = new T.Box3(); for (const id of ids) { const P = this.v.parts.get(id); if (P) P.units.forEach((u, i) => { if (!(one && i)) b.union(t.copy(u.box).translate(final && this.goal?.has(id) ? u.ex.clone().multiplyScalar(this.goal.get(id) * this.exScale) : u.group.position)); }); } return b; }
   fly(box, { dir, pad = 1.25, time = .9, min = .16 } = {}) {
@@ -108,7 +116,7 @@ export class Stage {
   pick(e) {
     if (!this.v) return null; const b = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), this.cam);
     const L = []; for (const P of this.v.parts.values()) if (P.lk !== 'hide') P.units.forEach(u => { if (u.group.visible && this.ray.ray.intersectsBox(new T.Box3().copy(u.box).translate(u.group.position))) L.push(...u.meshes); });
-    const H = this.ray.intersectObjects(L, false), solid = H.find(h => !this.ghost[h.object.userData.part.lk]); if (solid) return solid.object.userData.part.id;
+    const H = this.ray.intersectObjects(L, false).filter(h => this.cut == null || h.point.z <= this.cut), solid = H.find(h => !this.ghost[h.object.userData.part.lk]); if (solid) return solid.object.userData.part.id;
     return this.pickGhost && H[0] ? H[0].object.userData.part.id : null;
   }
 
@@ -127,7 +135,8 @@ export class Stage {
   setTags(list) { this.tags = (list || []).map(t => { const e = document.createElement('button'); e.className = 'tag ' + (t.cls || ''); e.textContent = t.text; e.title = t.title || ''; e.setAttribute('aria-label', t.title || t.text); e.onclick = () => this.onPick?.(t.id); return { ...t, e }; }); this.labelBox.replaceChildren(...this.tags.map(t => t.e)); this.touch(); }
   placeTags() {
     if (!this.tags?.length) return; const w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new T.Vector3(), used = [];
-    for (const t of this.tags) { const P = this.v.parts.get(t.id); if (!P) continue; v.copy(this.anchor(t.id)); v.y += P.units[0].box.getSize(new T.Vector3()).y * .35; v.project(this.cam); let x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; for (let i = 0; i < 8 && used.some(u => Math.hypot(u[0] - x, u[1] - y) < 28); i++) { x += 20; y -= 14; } used.push([x, y]); t.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; t.e.style.visibility = v.z < 1 ? 'visible' : 'hidden'; }
+    for (const t of this.tags) { const P = this.v.parts.get(t.id); if (!P) continue; const nm = t.cls === 'name'; v.copy(this.anchor(t.id)); if (nm && this.cut != null && v.z > this.cut) { t.e.style.visibility = 'hidden'; continue; } v.y += P.units[0].box.getSize(new T.Vector3()).y * .35; v.project(this.cam); let x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; if (nm) { t.w ??= t.e.offsetWidth; const hw = t.w / 2; if (v.z > 1 || x < this.inset.l + hw || x > w - this.inset.r - hw || y < 70 || y > h - this.inset.b - 10 || used.some(u => Math.abs(u[0] - x) < hw + u[2] + 6 && Math.abs(u[1] - y) < 30)) { t.e.style.visibility = 'hidden'; continue; } used.push([x, y, hw]); t.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; t.e.style.visibility = 'visible'; continue; }
+      for (let i = 0; i < 8 && used.some(u => Math.hypot(u[0] - x, u[1] - y) < 28); i++) { x += 20; y -= 14; } used.push([x, y]); t.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; t.e.style.visibility = v.z < 1 ? 'visible' : 'hidden'; }
   }
 
   resize() { const p = this.canvas.parentElement, w = p.clientWidth, h = p.clientHeight; if (!w || !h) return; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.viewOff(); this.touch(10); }

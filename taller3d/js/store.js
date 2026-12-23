@@ -13,6 +13,13 @@ export const put = (id, data) => { const old = get(id); items[id] = { made: Date
 export const add = data => put(data.k + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), data);
 export const del = id => { if (!items[id]) return; items[id] = { ...items[id], del: true, at: Date.now() }; save(); push(id); tell(); };
 export const restore = id => { if (items[id]) put(id, { ...items[id], del: false }); };
+// Respaldo: todo en un archivo; al restaurar gana el dato más nuevo
+export const dump = () => JSON.stringify({ app: 'despiece', v: 1, items }, null, 1);
+export function load(text) {
+  const d = JSON.parse(text); if (d?.app !== 'despiece' || typeof d.items !== 'object' || !d.items) throw new Error('formato'); let n = 0;
+  for (const [id, x] of Object.entries(d.items)) { if (!/^[\w-]{1,90}$/.test(id) || !x || typeof x.k !== 'string' || typeof x.at !== 'number' || items[id]?.at >= x.at) continue; items[id] = { ...x, id }; push(id); n++; }
+  save(); tell(); return n;
+}
 function push(id) { if (col) { queue.add(id); drain(); } }
 async function drain() {
   if (busy) return; busy = true;
