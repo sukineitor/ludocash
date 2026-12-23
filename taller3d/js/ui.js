@@ -76,8 +76,11 @@ function nameTags(cs, fl, sys) { const L = [...parts.values()].filter(p => sys ?
 function insets() {
   const ph = phone.matches, L = !ph ? 78 + (S.panel ? $('#panel').offsetWidth + 12 : 0) : 0, R = !ph && S.sel ? $('#sheet').offsetWidth + 12 : 0, sh = ph && (S.panel || S.sel);
   document.documentElement.style.setProperty('--li', L + 'px'); document.documentElement.style.setProperty('--ri', R + 'px'); document.body.classList.toggle('sheeted', !!sh); document.body.classList.toggle('big', !!(sh && S.big));
-  const h = innerHeight; stage?.setInset({ l: L, r: ph ? 56 : R, t: 56, b: ph ? (sh ? 62 + (S.big ? h * .47 : (S.sel ? $('#sheet') : $('#panel')).offsetHeight) : 70 + $('#dock').offsetHeight) : $('#dock').offsetHeight + 14 });
+  const h = innerHeight; stage?.setInset({ l: L, r: ph ? 56 : R, t: 56, b: ph ? sello + (sh ? 62 + (S.big ? h * .47 : (S.sel ? $('#sheet') : $('#panel')).offsetHeight) : 70 + $('#dock').offsetHeight) : $('#dock').offsetHeight + 14 });
 }
+// El plan gratuito de Netlify pone su sello abajo a la derecha: se le reserva espacio para que no tape botones
+let sello = 0;
+if (WEB) { const see = () => { const n = document.getElementById('nl-badge-frame') ? 58 : 0; if (n === sello) return; sello = n; document.documentElement.style.setProperty('--sb', n + 'px'); if (stage?.v) insets(); }; const o = new MutationObserver(see); o.observe(document.documentElement, { childList: true }); o.observe(document.body, { childList: true }); see(); }
 const focusCam = (ids, pad = 1.9, one) => { insets(); stage.fly(stage.boxOf(ids, one, true), { pad, min: V.kind === 'auto' ? .2 : .1 }); };
 const homeCam = d => { insets(); stage.home(d); };
 
